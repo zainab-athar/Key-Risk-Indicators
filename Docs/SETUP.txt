@@ -1,0 +1,236 @@
+===============================================================================
+ UC-33  AI AGENT FOR INDICATOR IDENTIFICATION & THRESHOLD RECOMMENDATION
+ Setup instructions
+===============================================================================
+
+Everything you need is in the repository except two secrets, which you supply.
+Setup takes about five minutes plus one AI call.
+
+Repository:  <REPO-URL>
+
+
+-------------------------------------------------------------------------------
+ BEFORE YOU START
+-------------------------------------------------------------------------------
+
+  1.  Python 3.11 or newer
+      Check with:   python --version
+
+  2.  MySQL 8, running locally
+      You do NOT need to create a database by hand - step 3 below does it.
+
+  3.  An OpenRouter API key
+      Get one from:  https://openrouter.ai/keys
+
+Commands below are PowerShell on Windows. On macOS or Linux they are the same
+except "Copy-Item a b" becomes "cp a b".
+
+
+-------------------------------------------------------------------------------
+ STEP 1  -  CLONE AND INSTALL
+-------------------------------------------------------------------------------
+
+    git clone <REPO-URL>
+    cd UC-33-code
+    python -m pip install -r requirements.txt
+
+
+-------------------------------------------------------------------------------
+ STEP 2  -  CREATE YOUR .env FILE
+-------------------------------------------------------------------------------
+
+The .env file is deliberately NOT in the repository, because it holds a live
+API key. Copy the template:
+
+    Copy-Item .env.example .env
+
+Then open .env in any text editor and fill in these TWO values:
+
+    OPENROUTER_API_KEY=sk-or-v1-...        <- your OpenRouter key
+    KRI_DB_PASS=...                        <- your local MySQL root password
+
+Everything else already has a working default. If you want to change the model
+or any tuning threshold, .env.example documents each setting and its default.
+
+If your MySQL user is not "root", or MySQL is not on the standard port, set
+KRI_DB_USER / KRI_DB_HOST / KRI_DB_PORT in .env as well.
+
+
+-------------------------------------------------------------------------------
+ STEP 3  -  BUILD THE DATABASE  (one command)
+-------------------------------------------------------------------------------
+
+    python main.py init-db
+
+This does four things in the required order and reports each one:
+
+    [1/4]  creates the kri_system database and its 10 library tables
+    [2/4]  loads the source workbook from Data/ and parses the thresholds
+    [3/4]  creates the review and threshold tables
+    [4/4]  verifies the row counts
+
+When it finishes you should see these counts:
+
+    taxonomy 207    risk 201    indicator 80
+    risk_indicator_map 251      threshold_rule 327
+
+If it fails, it says which step failed and why. The usual causes are MySQL not
+running, or a wrong KRI_DB_PASS in .env.
+
+NOTE: if a database has already been loaded and you only want to add the
+working tables, run "python main.py setup" instead. That is additive and cannot
+lose any recorded data. "init-db" reloads the library from scratch, and will
+warn you and ask for confirmation if it finds recorded work first.
+
+
+-------------------------------------------------------------------------------
+ STEP 4  -  BUILD THE DUPLICATE VERDICTS  (uses the AI, about a minute)
+-------------------------------------------------------------------------------
+
+    python main.py dedupe
+
+This scans the library for indicators that measure the same thing in different
+words. Worth running at setup: the result is read at runtime by the duplicate
+check. Skip it and the tool still works, but those warnings become weaker.
+
+
+-------------------------------------------------------------------------------
+ STEP 5  -  CONFIRM EVERYTHING IS WIRED UP
+-------------------------------------------------------------------------------
+
+    python main.py doctor
+
+Every line should read [OK]. It checks the API key, the database, each group of
+tables and the duplicate verdicts separately, so if something is wrong it tells
+you which part rather than failing with one vague error.
+
+TWO LINES MARKED [INFO] ARE EXPECTED AND ARE NOT ERRORS:
+
+  * "43 of 80 indicators have an id that contradicts their type"
+    A known defect in the source data. An indicator id such as IAM-RAI-020
+    looks like it declares a type, but the middle segment is only a serial
+    number. The tool reads the authoritative type column and flags every
+    mismatch on purpose, so a reader does not mistake the data problem for a
+    ranking error. No ids have been renamed.
+
+  * "Quality bar: score >= 70 AND within 20 points of the top candidate"
+    This is just echoing the configured setting.
+
+
+-------------------------------------------------------------------------------
+ STEP 6  -  RUN IT
+-------------------------------------------------------------------------------
+
+    python main.py
+
+That single command is the whole interface. It opens with a summary of where
+things stand, suggests the next sensible step, and chains the steps together -
+press Enter to accept the suggestion. Describe a risk in plain English and it
+returns a shortlist of candidate indicators for you to accept or reject.
+
+Two risks worth trying first:
+
+    vendors keep having access after their contract ends
+
+      Finds "Third-party accounts past expiry" - note there are no shared
+      keywords between the question and the answer.
+
+    relationship managers may be mis-selling investment products to hit
+    sales targets
+
+      Returns NO GOOD MATCH. The library holds only technology and security
+      indicators, so refusing is the correct answer rather than stretching an
+      unrelated one to fit.
+
+
+-------------------------------------------------------------------------------
+ THE REST API  (optional)
+-------------------------------------------------------------------------------
+
+If you would rather test over HTTP:
+
+    python -m uvicorn api:app --reload --port 8000
+
+Then open in a browser:
+
+    http://localhost:8000/docs
+
+That is an interactive page where you can run any of the 18 endpoints without
+needing curl. Docs/API.md has copy-and-paste curl commands for all of them.
+
+Quick check from a second terminal:
+
+    curl.exe http://localhost:8000/api/health
+
+
+-------------------------------------------------------------------------------
+ IF SOMETHING GOES WRONG
+-------------------------------------------------------------------------------
+
+Run "python main.py doctor" first - it names the problem.
+
+  Output looks garbled (odd characters)
+      Run this once per terminal:
+          $env:PYTHONIOENCODING = "utf-8"
+
+  "No module named pymysql" or "No module named fastapi"
+      python -m pip install -r requirements.txt
+
+  "No LLM API key found"
+      OPENROUTER_API_KEY is missing from .env, or .env is not in the same
+      folder as main.py.
+
+  Database connection error
+      MySQL is not running, or KRI_DB_PASS in .env is wrong.
+
+  "Stage 3 / Stage 4 tables not found"
+      python main.py setup
+
+  A workbook will not save (PermissionError)
+      The .xlsx is open in Excel. It saves under a _v2 name instead of
+      failing, so nothing is lost.
+
+
+-------------------------------------------------------------------------------
+ DOCUMENTATION  (in the Docs folder)
+-------------------------------------------------------------------------------
+
+  RUNBOOK.md
+      Setup, daily use, every command, a five-command demonstration script,
+      and a fuller troubleshooting list.
+
+  IMPLEMENTATION.md
+      The complete picture: architecture, the pipeline step by step, every
+      database table and column, inputs and outputs, diagrams, and the design
+      decisions with the reasoning behind each one.
+
+  API.md
+      All 18 endpoints with copy-and-paste commands, request and response
+      shapes, status codes and configuration.
+
+  Implementation_Overview.xlsx  (in the repository root)
+      The same material as a ten-sheet workbook. Rebuild it any time with
+      "python main.py overview" - it reads everything live from the database,
+      so it cannot go out of date.
+
+
+-------------------------------------------------------------------------------
+ ONE THING TO KNOW UP FRONT
+-------------------------------------------------------------------------------
+
+Nothing this system produces is active or approved.
+
+The AI ranks indicators from a fixed library and names a calculation method.
+It cannot invent an indicator, produce a threshold number, or switch anything
+on. A human accepts or rejects every candidate, and every decision is recorded
+with the reasoning behind it.
+
+Formal sign-off, breach notification and automatic data feeds are later stages
+that have not been built yet. To see exactly what is built and what is not:
+
+    python main.py status -v
+
+
+===============================================================================
+ Questions: contact Zainab Athar (ai.team@benchmatrix.com)
+===============================================================================

@@ -1,0 +1,22 @@
+# ---------------------------------------------------------------------------
+# AI Agent for Indicator Identification & Threshold Recommendation
+#
+#   python -m pip install -r requirements.txt
+#
+# Python 3.11+ expected. Pinned to minimums that are known to work rather than
+# exact versions, so a fresh environment resolves cleanly.
+# ---------------------------------------------------------------------------
+
+# --- core runtime ----------------------------------------------------------
+pymysql>=1.1            # MySQL driver (pure Python - no build step, no MySQL client libs)
+python-dotenv>=1.0      # loads .env; core/config.py is the only reader
+requests>=2.31          # the LLM call in core/llm.py is plain HTTP, not a vendor SDK
+
+# --- REST API --------------------------------------------------------------
+fastapi>=0.110          # routers, dependency injection, OpenAPI docs at /docs
+uvicorn[standard]>=0.27 # ASGI server: python -m uvicorn api:app --reload --port 8000
+pydantic>=2.6           # request/response validation at every API boundary
+
+# --- Excel + Word deliverables --------------------------------------------
+openpyxl>=3.1           # reads the source workbook, writes the report workbooks
+python-docx>=1.1        # Docs/md_to_docx.py only; not needed to run the agent or API

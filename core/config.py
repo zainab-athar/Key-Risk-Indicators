@@ -1,0 +1,112 @@
+"""Central configuration for the AI agent.
+
+Loads settings from the environment / .env. NEVER hardcode secrets here.
+  - LLM:      OPENROUTER_API_KEY (required), OPENROUTER_BASE_URL, OPENROUTER_MODEL, LLM_PROVIDER
+  - DB:       KRI_DB_HOST/PORT/USER/PASS/NAME
+  - Ranking:  INDICATOR_MIN_SCORE, INDICATOR_RELATIVE_DROP
+  - Dedupe:   DEDUPE_NOMINATE_THRESHOLD, DEDUPE_SHORTLIST_THRESHOLD, DEDUPE_BATCH_SIZE
+"""
+import os
+from dataclasses import dataclass
+
+try:
+    from dotenv import load_dotenv
+    # load .env from the project root (one level up from this file)
+    load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
+except Exception:
+    pass
+
+
+@dataclass
+class LLMSettings:
+    provider: str = os.environ.get("LLM_PROVIDER", "openrouter")
+    base_url: str = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+    api_key: str = os.environ.get("OPENROUTER_API_KEY", "")
+    model: str = os.environ.get("OPENROUTER_MODEL", "anthropic/claude-sonnet-4.5")
+    # optional, only used for OpenRouter analytics headers
+    app_title: str = os.environ.get("OPENROUTER_APP_TITLE", "CIB STRM Indicator Agent")
+
+    def require_key(self):
+        if not self.api_key:
+            raise RuntimeError(
+                "No LLM API key found. Set OPENROUTER_API_KEY in your environment or .env."
+            )
+        return self
+
+
+@dataclass
+class DBSettings:
+    host: str = os.environ.get("KRI_DB_HOST", "127.0.0.1")
+    port: int = int(os.environ.get("KRI_DB_PORT", "3306"))
+    user: str = os.environ.get("KRI_DB_USER", "root")
+    password: str = os.environ.get("KRI_DB_PASS", "")
+    database: str = os.environ.get("KRI_DB_NAME", "kri_system")
+
+
+@dataclass
+class RankingSettings:
+    """Quality bar applied to the model's shortlist AFTER it replies.
+
+    The prompt asks the model not to pad the list; it pads anyway - a mover-access
+    risk came back with a firewall-recertification indicator scored 72, sitting in
+    the same table as a genuine 95. So the floor is enforced in code, not asked for
+    in words.
+
+    min_score      absolute bar. Below it, a candidate is never a recommendation.
+    relative_drop  how far below the TOP candidate a score may fall and still be a
+                   recommendation. Catches the padding case above (95 -> 72 is a
+                   23-point drop) which an absolute floor alone would let through,
+                   because these self-reported scores bunch up at the high end.
+    """
+    min_score: float = float(os.environ.get("INDICATOR_MIN_SCORE", "70"))
+    relative_drop: float = float(os.environ.get("INDICATOR_RELATIVE_DROP", "20"))
+
+
+@dataclass
+class DedupeSettings:
+    """Thresholds for near-duplicate detection (see dedupe.py for the two-stage design).
+
+    These are calibrated against the current 80-indicator library, where IDF weighting
+    puts the median pair at 0.05 and the most similar pair at 0.38. Do not read them as
+    percentages - 0.25 is a high score here, not a quarter-match.
+
+    nominate_threshold   library scan: lexical bar for sending a pair to the LLM.
+                         0.25 sits just under the cluster of genuinely interesting
+                         pairs (0.25-0.38) and above the noise floor, where unrelated
+                         indicators pair up on shared filler like "without owner".
+    shortlist_threshold  live search: lexical bar for pairs the full scan has NOT yet
+                         adjudicated. Must never exceed nominate_threshold, or a pair
+                         the scan confirms as a duplicate can sit below the live warning
+                         - which is what a bar of 0.28 did to IAM-KRI-007/IAM-RAI-017
+                         (DUPLICATE at 0.264). Where a scan verdict exists it is used
+                         instead of this bar, in both directions: confirmed duplicates
+                         always warn, confirmed-distinct pairs never do.
+    max_pairs            hard cap on pairs sent for adjudication, so a larger or more
+                         repetitive library cannot silently multiply LLM cost. When it
+                         bites, dedupe.py says so rather than quietly truncating.
+    batch_size           pairs per adjudication call.
+
+    IDF is relative to the library, so these numbers shift as the library grows. Both
+    scan output and the report state where the threshold fell in the actual score
+    distribution, so drift is visible rather than assumed away.
+    """
+    nominate_threshold: float = float(os.environ.get("DEDUPE_NOMINATE_THRESHOLD", "0.25"))
+    shortlist_threshold: float = float(os.environ.get("DEDUPE_SHORTLIST_THRESHOLD", "0.25"))
+    max_pairs: int = int(os.environ.get("DEDUPE_MAX_PAIRS", "40"))
+    batch_size: int = int(os.environ.get("DEDUPE_BATCH_SIZE", "8"))
+
+
+def llm_settings() -> LLMSettings:
+    return LLMSettings()
+
+
+def db_settings() -> DBSettings:
+    return DBSettings()
+
+
+def ranking_settings() -> RankingSettings:
+    return RankingSettings()
+
+
+def dedupe_settings() -> DedupeSettings:
+    return DedupeSettings()

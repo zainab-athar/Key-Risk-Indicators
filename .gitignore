@@ -1,0 +1,55 @@
+# =============================================================================
+# This file sits at the GIT ROOT (UC-33-code). Patterns without a leading slash
+# match at any depth, so `.env` covers a stray copy in any subfolder too.
+# =============================================================================
+
+# --- SECRETS - NEVER COMMIT ---------------------------------------------------
+# .env holds the live OPENROUTER_API_KEY and KRI_DB_PASS. Commit .env.example
+# instead, which has the same keys with placeholder values.
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# --- python ------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+
+# --- generated CSV exports ---------------------------------------------------
+# Regenerate with: python -m stage0_data.export_data
+#
+# ONE EXCEPTION that is NOT regenerable for free: exports/dq_indicator_duplicates.csv
+# holds the AI's adjudicated duplicate verdicts and IS READ AT RUNTIME by the
+# overlap check. Losing it does not break anything, but overlap warnings silently
+# fall back to a weaker wording-only check. Rebuild with: python main.py dedupe
+exports/
+
+# --- generated workbooks (rebuild any time) ----------------------------------
+# python main.py overview   (free)
+# python main.py demo       (uses AI, a few minutes)
+Implementation_Overview*.xlsx
+Stage2_Search_Demo_*.xlsx
+
+# --- NOTE on Docs/pdf/*.pdf ---------------------------------------------------
+# Deliberately NOT ignored, unlike the workbooks. The PDFs are the handover
+# deliverable (~100 KB total) and someone who clones this to READ it should not
+# have to install anything first. Rebuild with: python main.py pdfs
+
+# --- NOTE on Docs/*.docx ------------------------------------------------------
+# Deliberately NOT ignored. The two .docx files in Docs/ are ORIGINAL source
+# documents (the process summary and the development plan) with no .md twin, so a
+# blanket Docs/*.docx rule would silently drop them from the repo.
+
+# --- OS / editor noise -------------------------------------------------------
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/

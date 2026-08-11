@@ -1,0 +1,256 @@
+"""Stage 4 writes: recording proposed thresholds.
+
+The second of only two modules in the project that write to the database (the other is
+stage3_review/store.py). Both write only to their own stage's tables and never touch a
+Stage 0 table, which is what keeps core/db.py provably read-only.
+
+Nothing here activates a threshold. `threshold_proposal.status` never becomes 'approved'
+from this module - approval with an effective date and a version number is Stage 5.
+"""
+import csv
+import datetime as dt
+import os
+
+_EXPORTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exports")
+PROPOSALS_CSV = os.path.join(_EXPORTS, "stage4_threshold_proposals.csv")
+
+
+class Stage4NotInstalled(RuntimeError):
+    """The Stage 4 tables are missing - the schema file has not been run."""
+
+
+def tables_ready(conn):
+    with conn.cursor() as cur:
+        cur.execute("SHOW TABLES LIKE 'threshold_proposal%'")
+        found = {list(r.values())[0] for r in cur.fetchall()}
+        cur.execute("SHOW TABLES LIKE 'indicator_observation'")
+        found |= {list(r.values())[0] for r in cur.fetchall()}
+    return found >= {"threshold_proposal", "threshold_proposal_condition",
+                     "indicator_observation"}
+
+
+def require_tables(conn):
+    if not tables_ready(conn):
+        raise Stage4NotInstalled(
+            "Stage 4 tables not found. Run once:\n  python main.py setup")
+
+
+def next_proposal_id(conn, when=None):
+    """TP-YYYYMMDD-NNN, derived from stored rows rather than a counter file."""
+    when = when or dt.datetime.now()
+    prefix = f"TP-{when:%Y%m%d}-"
+    with conn.cursor() as cur:
+        cur.execute("SELECT proposal_id FROM threshold_proposal WHERE proposal_id LIKE %s "
+                    "ORDER BY proposal_id DESC LIMIT 1", (prefix + "%",))
+        row = cur.fetchone()
+    last = int(row["proposal_id"].rsplit("-", 1)[1]) if row else 0
+    return f"{prefix}{last + 1:03d}"
+
+
+HEADER_COLS = [
+    "proposal_id", "created_at", "created_by", "indicator_id", "risk_id",
+    "source_session_id", "route", "binding_source", "method_code", "method_source",
+    "ai_rationale", "direction", "data_points_used", "data_window", "calc_trace",
+    "zero_tolerance", "zero_tolerance_evidence", "validation_status",
+    "validation_notes", "status", "blocked_reason",
+    # human choice + recording schedule
+    "chosen", "chosen_at", "chosen_by", "chosen_reason", "record_frequency", "next_due",
+]
+
+CONDITION_COLS = [
+    "proposal_id", "band", "condition_seq", "metric_label", "operator",
+    "value_low", "value_high", "unit", "join_to_next", "carried_from_rule_id",
+    "qualitative_note", "needs_human",
+]
+
+
+def save_proposal(conn, proposal, when=None):
+    """Insert one proposal plus its conditions. Returns the proposal_id.
+
+    A BLOCKED proposal is still recorded, with status='blocked' and the reason. That is
+    deliberate: "we could not set a threshold for this indicator and here is exactly
+    why" is a governance fact worth keeping, and it stops the same indicator being
+    silently retried and re-blocked with no trail.
+    """
+    proposal_id = proposal.get("proposal_id") or next_proposal_id(conn, when)
+    now = when or dt.datetime.now()
+
+    header = {c: proposal.get(c) for c in HEADER_COLS}
+    header.update({
+        "proposal_id": proposal_id,
+        "created_at": now,
+        "created_by": proposal.get("created_by") or "unknown",
+        "status": proposal.get("status") or "proposed",
+    })
+
+    placeholders = ", ".join(["%s"] * len(HEADER_COLS))
+    with conn.cursor() as cur:
+        cur.execute(
+            f"INSERT INTO threshold_proposal ({', '.join(HEADER_COLS)}) "
+            f"VALUES ({placeholders})",
+            tuple(header[c] for c in HEADER_COLS))
+
+        rows = []
+        for c in proposal.get("conditions") or []:
+            row = {k: c.get(k) for k in CONDITION_COLS}
+            row["proposal_id"] = proposal_id
+            rows.append(tuple(row[k] for k in CONDITION_COLS))
+        if rows:
+            cur.executemany(
+                f"INSERT INTO threshold_proposal_condition ({', '.join(CONDITION_COLS)}) "
+                f"VALUES ({', '.join(['%s'] * len(CONDITION_COLS))})", rows)
+    conn.commit()
+    return proposal_id
+
+
+def indicators_with_proposals(conn):
+    """Indicator ids that already have a proposal, so the queue does not re-do them."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT DISTINCT indicator_id FROM threshold_proposal")
+        return {r["indicator_id"] for r in cur.fetchall()}
+
+
+def chosen_indicators(conn):
+    """Indicator ids where a human has CHOSEN a threshold.
+
+    Distinct from indicators_with_proposals(): an indicator can have several derived
+    alternatives and still be awaiting a decision, so the interactive queue keys off
+    this rather than mere existence of a row.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT DISTINCT indicator_id FROM threshold_proposal WHERE chosen = 1")
+        return {r["indicator_id"] for r in cur.fetchall()}
+
+
+def get_chosen(conn, indicator_id=None):
+    """The chosen threshold(s) with their bands and recording schedule."""
+    where, params = ["p.chosen = 1"], []
+    if indicator_id:
+        where.append("p.indicator_id = %s")
+        params.append(indicator_id)
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT p.*, i.name, i.indicator_type, i.unit AS indicator_unit, "
+            "       i.frequency AS library_frequency "
+            "FROM threshold_proposal p JOIN indicator i ON i.indicator_id = p.indicator_id "
+            f"WHERE {' AND '.join(where)} ORDER BY p.risk_id, p.indicator_id",
+            tuple(params))
+        rows = cur.fetchall()
+        for p in rows:
+            cur.execute(
+                "SELECT band, condition_seq, metric_label, operator, value_low, "
+                "       value_high, unit, join_to_next, qualitative_note, needs_human "
+                "FROM threshold_proposal_condition WHERE proposal_id = %s "
+                "ORDER BY FIELD(band,'green','amber','red'), condition_seq",
+                (p["proposal_id"],))
+            p["conditions"] = cur.fetchall()
+    return rows
+
+
+def supersede_chosen(conn, indicator_id, risk_id=None, except_proposal_id=None):
+    """Un-choose any earlier chosen threshold for this indicator.
+
+    Exactly one threshold can be current per indicator, otherwise the tracking table shows
+    the same indicator twice with two different sets of bands and no way to tell which one
+    a recorded value should be judged against.
+
+    The old row is NOT deleted - it keeps chosen=0 and gains a superseded note, so the
+    history of what was decided and when stays intact. Re-basing a threshold later (once
+    enough history exists to replace a hand-entered one) is a normal event, not an error.
+    """
+    where = ["chosen = 1", "indicator_id = %s"]
+    params = [indicator_id]
+    if except_proposal_id:
+        where.append("proposal_id <> %s")
+        params.append(except_proposal_id)
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE threshold_proposal SET chosen = 0, "
+            "  blocked_reason = CONCAT(COALESCE(blocked_reason,''), %s), "
+            "  record_frequency = NULL, next_due = NULL "
+            f"WHERE {' AND '.join(where)}",
+            tuple([f"\n[superseded] replaced by a newer chosen threshold"] + params))
+        n = cur.rowcount
+    conn.commit()
+    return n
+
+
+def set_next_due(conn, proposal_id, next_due):
+    with conn.cursor() as cur:
+        cur.execute("UPDATE threshold_proposal SET next_due=%s WHERE proposal_id=%s",
+                    (next_due, proposal_id))
+    conn.commit()
+
+
+def get_proposals(conn, status=None, indicator_id=None):
+    where, params = [], []
+    if status:
+        where.append("p.status = %s")
+        params.append(status)
+    if indicator_id:
+        where.append("p.indicator_id = %s")
+        params.append(indicator_id)
+    clause = f"WHERE {' AND '.join(where)}" if where else ""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT p.*, i.name, i.indicator_type, i.unit AS indicator_unit "
+            "FROM threshold_proposal p JOIN indicator i ON i.indicator_id = p.indicator_id "
+            f"{clause} ORDER BY p.created_at DESC, p.proposal_id", tuple(params))
+        proposals = cur.fetchall()
+        for p in proposals:
+            cur.execute(
+                "SELECT band, condition_seq, metric_label, operator, value_low, value_high, "
+                "       unit, join_to_next, qualitative_note, needs_human "
+                "FROM threshold_proposal_condition WHERE proposal_id = %s "
+                "ORDER BY FIELD(band,'green','amber','red'), condition_seq",
+                (p["proposal_id"],))
+            p["conditions"] = cur.fetchall()
+    return proposals
+
+
+def withdraw(conn, proposal_id, reason):
+    """Mark a proposal withdrawn. Never deletes - the record of what was proposed stays."""
+    with conn.cursor() as cur:
+        cur.execute("UPDATE threshold_proposal SET status='withdrawn', "
+                    "blocked_reason=CONCAT(COALESCE(blocked_reason,''), %s) "
+                    "WHERE proposal_id=%s",
+                    (f"\n[withdrawn] {reason}", proposal_id))
+    conn.commit()
+    return cur.rowcount
+
+
+def export_proposals_csv(conn, path=PROPOSALS_CSV):
+    """Flatten proposals + conditions to one CSV for review outside the tool."""
+    proposals = get_proposals(conn)
+    if not proposals:
+        return None
+    path = os.path.abspath(path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    cols = ["proposal_id", "created_at", "indicator_id", "name", "route", "binding_source",
+            "method_code", "method_source", "direction", "zero_tolerance",
+            "validation_status", "status", "band", "condition_seq", "metric_label",
+            "operator", "value_low", "value_high", "unit", "join_to_next",
+            "needs_human", "qualitative_note", "data_points_used", "blocked_reason"]
+    with open(path, "w", newline="", encoding="utf-8-sig") as fh:
+        writer = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
+        writer.writeheader()
+        for p in proposals:
+            base = {k: p.get(k) for k in cols}
+            if not p["conditions"]:
+                writer.writerow(base)
+                continue
+            for c in p["conditions"]:
+                row = dict(base)
+                row.update({k: c.get(k) for k in
+                            ("band", "condition_seq", "metric_label", "operator",
+                             "value_low", "value_high", "unit", "join_to_next",
+                             "needs_human", "qualitative_note")})
+                writer.writerow(row)
+    return path
+
+
+def summary(conn):
+    with conn.cursor() as cur:
+        cur.execute("SELECT route, status, COUNT(*) n FROM threshold_proposal "
+                    "GROUP BY route, status")
+        return cur.fetchall()
