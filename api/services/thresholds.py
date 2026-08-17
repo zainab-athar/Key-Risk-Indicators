@@ -150,14 +150,24 @@ class ThresholdService(LlmBackedService):
                 "record_frequency": frequency,
                 "next_due": due,
             }
-            proposal_id = threshold_store.save_proposal(conn, proposal)
+            # supersede + insert in ONE transaction, and retry on an id collision - both
+            # matter more here than in the CLI, because the API is concurrent
             if proposal["chosen"]:
-                threshold_store.supersede_chosen(
-                    conn, request.indicator_id, request.risk_id,
-                    except_proposal_id=proposal_id)
+                proposal_id = threshold_store.save_chosen_proposal(conn, proposal)
+            else:
+                proposal_id = threshold_store.save_proposal(conn, proposal)
+
+            # PARITY WITH THE CLI: record the options that were derived but not taken, so
+            # "we considered a 12-period mean and rejected it" is answerable for a decision
+            # made over HTTP too. Without this the API left a weaker audit trail than the
+            # terminal for the very same decision.
+            alternatives = threshold_store.save_alternatives(
+                conn, proposal, options, picked, created_by=request.chosen_by)
 
             saved = threshold_store.get_proposals(conn, indicator_id=request.indicator_id)
             record = next((p for p in saved if p["proposal_id"] == proposal_id), None)
+            if record is not None:
+                record["alternatives_recorded"] = alternatives
 
         if record is None:  # pragma: no cover - the insert would have raised
             raise ConflictError("The proposal was saved but could not be read back.")

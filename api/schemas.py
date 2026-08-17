@@ -178,7 +178,11 @@ class SearchResponse(_Base):
         description="Pass this to POST /api/reviews so the recorded decisions carry the "
                     "EXACT scores and wording the model produced. Re-running the search "
                     "would produce different values.")
-    resolved_as: Literal["existing_risk", "free_text"]
+    # `unknown_risk_id` means the input was SHAPED like a Risk ID but no such risk exists,
+    # so it was analysed as free text. Distinguished from `free_text` because a shortlist
+    # derived from eleven characters of unmatched id is not a result worth acting on, and
+    # `agent_note` says so.
+    resolved_as: Literal["existing_risk", "free_text", "unknown_risk_id"]
     risk_id: str | None = None
     risk_input: str
     no_good_match: bool
@@ -203,7 +207,13 @@ class DecisionInput(_IdNormalising):
 
 class ReviewRequest(_Base):
     search_id: Annotated[str, Field(min_length=8, max_length=64)]
-    reviewer: PersonName
+    # Optional because the RECORDED reviewer is derived from the authenticated principal
+    # (api/security.py). It is read only when the API runs without API_KEYS, and is then
+    # required - otherwise a decision would land in the trail signed by nobody.
+    reviewer: Annotated[PersonName | None, Field(
+        default=None,
+        description="Ignored when authenticated - the API key's principal is recorded "
+                    "instead. Required only when API_KEYS is unset.")] = None
     decisions: Annotated[list[DecisionInput], Field(min_length=1)]
 
     @field_validator("decisions")
@@ -328,7 +338,11 @@ class ManualBands(_Base):
 class ChooseThresholdRequest(_IdNormalising):
     indicator_id: IndicatorId
     option_key: Annotated[str, Field(min_length=1, max_length=4)]
-    chosen_by: PersonName
+    # See ReviewRequest.reviewer - derived from the authenticated principal.
+    chosen_by: Annotated[PersonName | None, Field(
+        default=None,
+        description="Ignored when authenticated - the API key's principal is recorded "
+                    "instead. Required only when API_KEYS is unset.")] = None
     risk_id: RiskId | None = None
     record_frequency: Frequency | None = Field(
         default=None,

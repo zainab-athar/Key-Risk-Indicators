@@ -21,34 +21,15 @@ Reporting a breach as green - or as unknown - because the machine would not read
 rule it could read is worse than either answer being slightly incomplete.
 """
 
-BANDS = ("red", "amber", "green")      # worst first - the worst matching band wins
+from core import bands as bandrules
 
+BANDS = bandrules.BANDS_WORST_FIRST   # worst first - the worst matching band wins
 
-def _matches(condition, value):
-    """Does `value` satisfy this one condition? None = could not be evaluated."""
-    op = condition.get("operator")
-    low, high = condition.get("value_low"), condition.get("value_high")
-    if op is None or low is None:
-        return None
-    low = float(low)
-    high = float(high) if high is not None else None
-    v = float(value)
-    if op == "=":
-        return v == low
-    if op == ">":
-        return v > low
-    if op == ">=":
-        return v >= low
-    if op == "<":
-        return v < low
-    if op == "<=":
-        return v <= low
-    if op == "between":
-        if high is None:
-            return None
-        lo, hi = min(low, high), max(low, high)
-        return lo < v <= hi
-    return None
+# The comparison rule and the shared-boundary convention live in core/bands.py, because
+# Stage 4's validator has to ask the same question about the bands it builds and the two
+# had drifted into answering it differently. Kept as a module-level name so the rest of
+# Stage 6 and its tests still read naturally.
+_matches = bandrules.matches
 
 
 def evaluate(conditions, value, unit=None):
@@ -100,7 +81,11 @@ def evaluate(conditions, value, unit=None):
         return "UNKNOWN", (f"{value} matches no defined band - the threshold has a gap "
                            f"between its conditions")
 
-    band, condition = hits[0]
+    # Worst-band-wins, except where the value sits exactly on a boundary two adjacent bands
+    # share - then it belongs to the better band. Without that, a higher-is-better metric
+    # reported its own computed GREEN EDGE as amber, because green '>= 90.29' and amber
+    # 'between 88.59..90.29' both claim 90.29.
+    band, condition = bandrules.resolve_band(hits, value)
     label = condition.get("metric_label") or band
     # _fmt on the value too: DECIMAL(18,4) columns render as "4.0000", which reads as a
     # measurement to four decimal places rather than the integer 4 that was entered

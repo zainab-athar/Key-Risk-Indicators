@@ -38,6 +38,13 @@ BASIS_MAP = {
     "Risk Appetite": "Risk Appetite",
 }
 
+# The indicator TYPE column is the authoritative one - the whole id/type conflict finding
+# and the type filters in the API rest on that. So it cannot be whatever the spreadsheet
+# happened to contain: a typo'd 'KRl' or a stray 'KPI' would silently become the
+# authoritative type of an indicator, and the conflict report would then compare a good id
+# against a bad column and blame the id.
+VALID_INDICATOR_TYPES = ("KRI", "KCI", "RAI")
+
 
 def clean(v):
     if v is None:
@@ -64,7 +71,42 @@ def enum_or_other(value, allowed):
     return value if value in allowed else "Other"
 
 
+def indicator_type_or_none(value, indicator_id, rejected):
+    """The type if it is one of the three real ones, otherwise None - and RECORDED.
+
+    Returning None rather than passing the value through means a bad type shows up as a
+    missing type, which stage2_search.dq reports explicitly, instead of being laundered
+    into an authoritative-looking value. Every rejection is collected and printed, because
+    silently dropping the type of an indicator is worse than refusing to load it.
+    """
+    token = (value or "").strip().upper()
+    if not token:
+        return None
+    if token in VALID_INDICATOR_TYPES:
+        return token
+    rejected.append(f"{indicator_id}: indicator_type {value!r} is not one of "
+                    f"{'/'.join(VALID_INDICATOR_TYPES)} - stored as NULL")
+    return None
+
+
 def load(xlsx_path):
+    """Load the workbook. Raises on anything it cannot handle, after saying what it did.
+
+    THIS IS NOT ATOMIC, and the reason is worth stating rather than hiding. TRUNCATE is DDL
+    in MySQL and causes an IMPLICIT COMMIT, so by the time the first row is inserted the old
+    contents are already gone beyond any rollback. A failure part-way therefore leaves the
+    library incomplete, not unchanged. Two things make that survivable:
+
+      * the try/finally below always closes the connection, so a crash cannot leave a
+        connection (and its zeroed FOREIGN_KEY_CHECKS) dangling against the server;
+      * the failure message says explicitly that the tables were already cleared and the
+        load must be re-run, instead of leaving a half-populated database looking loaded.
+
+    Making it genuinely atomic means loading into staging tables and swapping them in with
+    RENAME TABLE. That is the right end state and is recorded as such - it is a schema
+    change rather than a tweak here, and this loader is run by one person on a fresh
+    database, not concurrently against a live one.
+    """
     wb = openpyxl.load_workbook(xlsx_path, read_only=True, data_only=True)
 
     def sheet(name):
@@ -74,16 +116,53 @@ def load(xlsx_path):
         return h, rows[1:]
 
     conn = pymysql.connect(**_connection_kwargs())
-    cur = conn.cursor()
+    truncated = False
+    rejected_types = []
+    quarantined_rules = []
+    try:
+        cur = conn.cursor()
 
-    # ---- clean slate (children first) ----
-    cur.execute("SET FOREIGN_KEY_CHECKS=0")
-    for t in ["threshold_rule", "risk_indicator_map", "indicator_department",
-              "indicator_control", "indicator_risk_theme", "risk_department",
-              "risk_control", "indicator", "risk", "taxonomy"]:
-        cur.execute(f"TRUNCATE TABLE {t}")
-    cur.execute("SET FOREIGN_KEY_CHECKS=1")
+        # ---- clean slate (children first) ----
+        cur.execute("SET FOREIGN_KEY_CHECKS=0")
+        for t in ["threshold_rule", "risk_indicator_map", "indicator_department",
+                  "indicator_control", "indicator_risk_theme", "risk_department",
+                  "risk_control", "indicator", "risk", "taxonomy"]:
+            cur.execute(f"TRUNCATE TABLE {t}")
+        cur.execute("SET FOREIGN_KEY_CHECKS=1")
+        truncated = True
 
+        n_thr_rules = _load_sheets(cur, sheet, rejected_types, quarantined_rules)
+        conn.commit()
+    except Exception as exc:                                   # noqa: BLE001
+        if truncated:
+            sys.stderr.write(
+                f"\nLOAD FAILED: {type(exc).__name__}: {exc}\n"
+                f"The target tables were already cleared before this failed (TRUNCATE "
+                f"cannot be rolled back), so the library is now INCOMPLETE. Fix the cause "
+                f"and re-run the load - do not run the pipeline against it as it stands. "
+                f"'python -m stage0_data.verify' will confirm when the counts are right "
+                f"again.\n")
+        raise
+    finally:
+        conn.close()
+
+    print(f"Loaded. threshold_rule rows inserted: {n_thr_rules}")
+    for note in rejected_types:
+        print(f"  [WARN] {note}")
+    if quarantined_rules:
+        print(f"  [WARN] {len(quarantined_rules)} threshold condition(s) had no "
+              f"identifiable band and were NOT loaded as rules:")
+        for note in quarantined_rules[:10]:
+            print(f"           {note}")
+        if len(quarantined_rules) > 10:
+            print(f"           ... and {len(quarantined_rules) - 10} more")
+        print("         The indicator's threshold_raw text still holds the original "
+              "wording, so nothing was lost - but these need a human to band them.")
+    return n_thr_rules
+
+
+def _load_sheets(cur, sheet, rejected_types, quarantined_rules):
+    """Insert every sheet. Split out so `load` reads as the transaction boundary it is."""
     # ---------------- TAXONOMY ----------------
     h, data = sheet("Taxonomy")
     ix = {name: h.index(name) for name in h}
@@ -147,7 +226,9 @@ def load(xlsx_path):
             "data_owner, threshold_basis, threshold_raw, evidence_requirement, trigger_action, "
             "escalation_route, report_to, status, validation_required, source_reference) "
             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-            (iid, clean(r[ix["Indicator Name"]]), clean(r[ix["Indicator Type (KRI/KCI/RAI)"]]),
+            (iid, clean(r[ix["Indicator Name"]]),
+             indicator_type_or_none(clean(r[ix["Indicator Type (KRI/KCI/RAI)"]]), iid,
+                                    rejected_types),
              clean(r[ix[THEME]]), clean(r[ix["Example Risk Scenario"]]), clean(r[ix["Definition"]]),
              clean(r[ix["Formula"]]), unit, clean(r[ix["Frequency"]]), clean(r[ix["Data Source"]]),
              clean(r[ix["Data Owner"]]), basis, threshold_raw,
@@ -164,6 +245,16 @@ def load(xlsx_path):
 
         # ---- structured thresholds ----
         for rule in parse_threshold(threshold_raw):
+            # A condition with no band belongs to no traffic light, and every consumer
+            # downstream assumes a band: Stage 4 carries conditions into a proposal grouped
+            # by band, the validator checks green/amber/red ordering, and Stage 6 asks which
+            # band a value falls into. A NULL-band row would be silently ignored by some of
+            # those and crash others. It is quarantined out of threshold_rule and reported;
+            # the wording survives in the indicator's own threshold_raw either way.
+            if rule["band"] not in ("green", "amber", "red"):
+                quarantined_rules.append(
+                    f"{iid}: {(rule.get('raw_fragment') or '')[:70]!r}")
+                continue
             cur.execute(
                 "INSERT INTO threshold_rule (indicator_id, band, condition_seq, metric_label, "
                 "operator, value_low, value_high, unit, join_to_next, parse_confidence, raw_fragment) "
@@ -188,9 +279,7 @@ def load(xlsx_path):
              clean(r[ix["Mapping Source"]]), rid in risk_ids),
         )
 
-    conn.commit()
-    print(f"Loaded. threshold_rule rows inserted: {n_thr_rules}")
-    conn.close()
+    return n_thr_rules
 
 
 if __name__ == "__main__":

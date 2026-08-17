@@ -35,11 +35,13 @@ def require_tables(conn):
         )
 
 
-def next_session_id(conn, when=None):
+def next_session_id(conn, when=None, offset=0):
     """RS-YYYYMMDD-NNN, counting only that day's sessions.
 
-    Derived from what is already stored rather than a counter file, so it stays correct
-    if two people review on the same day from different checkouts.
+    Derived from what is already stored rather than a counter file, so it stays correct if
+    two people review on the same day from different checkouts. Read-then-insert is a race
+    under the concurrent API, so `offset` lets the caller retry with the next number when
+    the primary key rejects a collision - see save_review().
     """
     when = when or dt.datetime.now()
     prefix = f"RS-{when:%Y%m%d}-"
@@ -48,46 +50,90 @@ def next_session_id(conn, when=None):
                     "ORDER BY session_id DESC LIMIT 1", (prefix + "%",))
         row = cur.fetchone()
     last = int(row["session_id"].rsplit("-", 1)[1]) if row else 0
-    return f"{prefix}{last + 1:03d}"
+    return f"{prefix}{last + 1 + offset:03d}"
 
 
+SESSION_COLS = ["session_id", "created_at", "reviewer", "risk_input", "input_type",
+                "risk_id", "model", "min_score", "relative_drop", "candidates_shown",
+                "no_good_match", "agent_note", "status"]
+
+DECISION_COLS = ["session_id", "indicator_id", "decision", "reviewer_note", "decided_at",
+                 "band", "rank_shown", "ai_score", "ai_rationale", "early_warning",
+                 "already_linked", "id_type_conflict"]
+
+
+def _insert_session(cur, session):
+    """No commit - the caller owns the transaction."""
+    placeholders = ", ".join(["%s"] * len(SESSION_COLS))
+    cur.execute(
+        f"INSERT INTO review_session ({', '.join(SESSION_COLS)}) VALUES ({placeholders})",
+        tuple(session.get(c) for c in SESSION_COLS))
+
+
+def _insert_decisions(cur, session_id, decisions):
+    """No commit. Re-deciding an indicator in the same session overwrites the earlier
+    ruling rather than erroring, so a correction mid-session is not blocked by the
+    unique key."""
+    if not decisions:
+        return 0
+    placeholders = ", ".join(["%s"] * len(DECISION_COLS))
+    updates = ", ".join(f"{c}=VALUES({c})" for c in DECISION_COLS
+                        if c not in ("session_id", "indicator_id"))
+    rows = [tuple(d.get(c) if c != "session_id" else session_id for c in DECISION_COLS)
+            for d in decisions]
+    cur.executemany(
+        f"INSERT INTO review_decision ({', '.join(DECISION_COLS)}) "
+        f"VALUES ({placeholders}) ON DUPLICATE KEY UPDATE {updates}", rows)
+    return len(rows)
+
+
+def save_review(conn, session, decisions, when=None, max_attempts=5):
+    """Record a session AND its decisions in ONE transaction. Returns the session_id.
+
+    Two defects this closes:
+
+      ATOMICITY. save_session() committed and save_decisions() then committed separately,
+      so a crash between them left a session row with no decisions - a review that
+      appears to have happened but recorded no judgement.
+
+      ID RACE. next_session_id() reads the day's maximum and adds one, so two concurrent
+      API requests could pick the same id and the second would get a primary-key error
+      surfaced as a 500. On a duplicate we now roll back and retry with the next number.
+    """
+    import pymysql
+
+    for attempt in range(max_attempts):
+        session_id = session.get("session_id") or next_session_id(conn, when, offset=attempt)
+        payload = dict(session, session_id=session_id)
+        try:
+            with conn.cursor() as cur:
+                _insert_session(cur, payload)
+                _insert_decisions(cur, session_id, decisions)
+            conn.commit()
+            return session_id
+        except pymysql.err.IntegrityError:
+            conn.rollback()
+            if session.get("session_id") or attempt == max_attempts - 1:
+                raise            # a caller-supplied id, or we have run out of patience
+        except Exception:
+            conn.rollback()
+            raise
+    raise RuntimeError("could not allocate a session id")   # pragma: no cover
+
+
+# --- kept for callers that genuinely want the two halves separately -------------------
 def save_session(conn, session):
-    """Insert one review_session row. `session` keys mirror the column names."""
-    cols = ["session_id", "created_at", "reviewer", "risk_input", "input_type",
-            "risk_id", "model", "min_score", "relative_drop", "candidates_shown",
-            "no_good_match", "agent_note", "status"]
-    placeholders = ", ".join(["%s"] * len(cols))
     with conn.cursor() as cur:
-        cur.execute(
-            f"INSERT INTO review_session ({', '.join(cols)}) VALUES ({placeholders})",
-            tuple(session.get(c) for c in cols),
-        )
+        _insert_session(cur, session)
     conn.commit()
     return session["session_id"]
 
 
 def save_decisions(conn, session_id, decisions):
-    """Insert the reviewer's rulings. Re-deciding an indicator in the same session
-    overwrites the earlier ruling rather than erroring, so a correction mid-session
-    is not blocked by the unique key."""
-    if not decisions:
-        return 0
-    cols = ["session_id", "indicator_id", "decision", "reviewer_note", "decided_at",
-            "band", "rank_shown", "ai_score", "ai_rationale", "early_warning",
-            "already_linked", "id_type_conflict"]
-    placeholders = ", ".join(["%s"] * len(cols))
-    updates = ", ".join(f"{c}=VALUES({c})" for c in cols if c not in
-                        ("session_id", "indicator_id"))
-    rows = [tuple(d.get(c) if c != "session_id" else session_id for c in cols)
-            for d in decisions]
     with conn.cursor() as cur:
-        cur.executemany(
-            f"INSERT INTO review_decision ({', '.join(cols)}) "
-            f"VALUES ({placeholders}) ON DUPLICATE KEY UPDATE {updates}",
-            rows,
-        )
+        n = _insert_decisions(cur, session_id, decisions)
     conn.commit()
-    return len(rows)
+    return n
 
 
 def accepted_for_thresholds(conn, risk_id=None, session_id=None):

@@ -92,6 +92,36 @@ def build_profiles(catalog):
     return profiles, idf
 
 
+# Profiles and IDF depend only on the library's text, so rebuilding them per call is pure
+# waste - and `flag_shortlist_overlaps` runs on EVERY search, tokenising all 80 indicators
+# and recomputing IDF over the whole corpus just to compare five shortlisted rows.
+#
+# Keyed on the catalogue's content, not its identity: the key is every indicator id plus a
+# hash of the text that feeds the profiles, so adding an indicator or editing a definition
+# invalidates the cache by itself. A cache keyed on len(catalog) would have kept serving
+# stale IDF after an edit-in-place, which is the kind of staleness nobody would think to
+# look for when a duplicate stopped being flagged.
+_profile_cache = {}
+
+
+def _catalog_fingerprint(catalog):
+    parts = [f'{r["indicator_id"]}\x1f{_text_for(r)}' for r in catalog]
+    return hash("\x1e".join(sorted(parts)))
+
+
+def cached_profiles(catalog):
+    """`build_profiles`, memoised on the catalogue's contents."""
+    key = _catalog_fingerprint(catalog)
+    cached = _profile_cache.get(key)
+    if cached is None:
+        cached = build_profiles(catalog)
+        # one entry: the catalogue rarely changes within a process, and holding old
+        # generations would keep whole tokenised libraries alive for nothing
+        _profile_cache.clear()
+        _profile_cache[key] = cached
+    return cached
+
+
 def _distribution(scores):
     """Where the threshold sits in the actual score distribution.
 
@@ -122,7 +152,7 @@ def nominate(catalog, threshold, profiles=None, idf=None, max_pairs=None):
     the threshold but fell outside max_pairs. Reported, never silently discarded.
     """
     if profiles is None or idf is None:
-        profiles, idf = build_profiles(catalog)
+        profiles, idf = cached_profiles(catalog)
     if max_pairs is None:
         max_pairs = dedupe_settings().max_pairs
     by_id = {r["indicator_id"]: r for r in catalog}
@@ -314,8 +344,9 @@ def flag_shortlist_overlaps(candidate_ids, catalog, threshold=None, bands=None,
         return []
 
     # IDF must come from the whole library, not from the 5 shortlisted rows, or every
-    # term looks rare and everything looks similar.
-    profiles, idf = build_profiles(catalog)
+    # term looks rare and everything looks similar. Cached, because this runs on every
+    # search and the library's text does not change between them.
+    profiles, idf = cached_profiles(catalog)
     by_id = {r["indicator_id"]: r for r in catalog}
 
     pairs = []

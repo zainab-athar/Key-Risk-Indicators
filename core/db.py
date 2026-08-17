@@ -17,6 +17,32 @@ def connect():
                            charset="utf8mb4", cursorclass=pymysql.cursors.DictCursor)
 
 
+def ensure_alive(conn):
+    """Reconnect if the server has dropped an idle connection. Returns the usable conn.
+
+    The interactive sessions hold ONE connection for their whole length, and that length is
+    set by a human: reading a shortlist, deciding on six indicators, going to a meeting and
+    coming back. MySQL's `wait_timeout` (8 hours by default, but commonly cut to minutes on a
+    managed instance) closes the socket underneath, and the next statement then fails with
+    "MySQL server has gone away" - after the reviewer has already typed their decisions.
+    Losing recorded governance work to an idle timeout is not an acceptable failure mode.
+
+    `ping(reconnect=True)` is one round trip and is called before each interactive action
+    rather than restructuring the sessions around short-lived connections: reconnecting
+    mid-session is safe here precisely BECAUSE nothing spans actions - each save is its own
+    transaction (see stage3_review.store.save_review and stage4_thresholds.store), so there
+    is never an open transaction for a reconnect to silently discard.
+
+    The API is unaffected - it already opens a connection per request.
+    """
+    try:
+        conn.ping(reconnect=True)
+    except Exception:                                          # noqa: BLE001
+        # the old handle is unusable either way; a fresh one is the only useful answer
+        return connect()
+    return conn
+
+
 def get_indicator_catalog(conn):
     """Catalogue of all indicators (one row per indicator).
 

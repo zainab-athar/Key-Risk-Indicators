@@ -42,6 +42,47 @@ threshold_rule 327`.
 python -m uvicorn api:app --reload --port 8000
 ```
 
+**One worker only — never `--workers 4`.** The `search_id` cache and the rate-limit counters
+live in the process, so a review can land on a worker that never saw its own search. See
+RUNBOOK.md §4a for the full reason.
+
+### Authentication
+
+Set `API_KEYS` in `.env` as comma-separated `key:principal` pairs:
+
+```
+API_KEYS=k-a1b2c3d4e5:a.khan,k-f6g7h8i9j0:z.athar
+```
+
+Then send the key on every call except `/api/health`:
+
+```powershell
+curl.exe -H "X-API-Key: k-a1b2c3d4e5" http://localhost:8000/api/indicators
+```
+
+Two things follow, and both are deliberate:
+
+* **The principal is what gets recorded.** `reviewer` on `POST /api/reviews` and `chosen_by`
+  on `POST /api/thresholds` are IGNORED when a key is presented — the audit trail carries
+  the key's principal instead. A decision log whose signatures the caller chooses proves
+  nothing about who approved anything.
+* **The two model-backed routes are rate limited** per principal — `POST /api/search` (one
+  model call) and `POST /api/duplicates/scan` (roughly a dozen). Exceeding it returns `429`
+  with a `Retry-After` header. Default 30 per 60 seconds; see `API_MODEL_CALLS_PER_WINDOW`.
+
+**With `API_KEYS` unset the API is OPEN** — useful for a localhost demo, and the commands
+below then work without the header. Decisions are recorded as `anonymous`, or as
+`"<name> (unverified)"` if the body supplies one. `GET /api/health` reports
+`authentication: ok=false` while this is the case.
+
+The examples below omit the header for brevity. Add `-H "X-API-Key: ..."` to every one of
+them once `API_KEYS` is set, or set it once per session:
+
+```powershell
+$H = @{ "X-API-Key" = "k-a1b2c3d4e5"; "Content-Type" = "application/json" }
+Invoke-RestMethod http://localhost:8000/api/indicators -Headers $H
+```
+
 Confirm before testing anything else — this is the one call that tells you what is wrong:
 
 ```powershell
@@ -116,6 +157,10 @@ curl.exe -X POST http://localhost:8000/api/search -H "Content-Type: application/
 
 Paste the `search_id` you got above.
 
+`reviewer` appears in the bodies below because these commands are written for an open
+localhost server. **With `API_KEYS` set it is ignored** and the API key's principal is
+recorded instead — send the header and you can drop the field entirely.
+
 ```powershell
 curl.exe -X POST http://localhost:8000/api/reviews -H "Content-Type: application/json" -d "{\"search_id\":\"PASTE_SEARCH_ID\",\"reviewer\":\"A. Khan\",\"decisions\":[{\"indicator_id\":\"IAM-RAI-020\",\"decision\":\"accepted\",\"note\":\"direct match\"},{\"indicator_id\":\"IAM-KRI-001\",\"decision\":\"accepted\"},{\"indicator_id\":\"IAM-KRI-002\",\"decision\":\"rejected\",\"note\":\"covered elsewhere\"}]}"
 
@@ -153,6 +198,9 @@ curl.exe http://localhost:8000/api/thresholds/options/SOC-KRI-001
 curl.exe http://localhost:8000/api/thresholds/options/IAM-KRI-002
 ```
 
+As with `reviewer` above, `chosen_by` is ignored once `API_KEYS` is set — the key's principal
+is what lands in `threshold_proposal.chosen_by`.
+
 ```powershell
 # Choose the recommended option and set a recording frequency
 curl.exe -X POST http://localhost:8000/api/thresholds -H "Content-Type: application/json" -d "{\"indicator_id\":\"IAM-RAI-020\",\"option_key\":\"1\",\"chosen_by\":\"A. Khan\",\"record_frequency\":\"weekly\"}"
@@ -188,6 +236,11 @@ curl.exe -X POST http://localhost:8000/api/observations -H "Content-Type: applic
 # Recording against an indicator with no chosen threshold -> 409
 curl.exe -X POST http://localhost:8000/api/observations -H "Content-Type: application/json" -d "{\"indicator_id\":\"VMPT-KRI-003\",\"value\":5}"
 
+# A value its own UNIT makes impossible -> 422. A typo here would otherwise sit in the
+# history for twelve periods pulling every mean and SD computed from it
+curl.exe -X POST http://localhost:8000/api/observations -H "Content-Type: application/json" -d "{\"indicator_id\":\"IAM-KRI-007\",\"value\":250}"
+curl.exe -X POST http://localhost:8000/api/observations -H "Content-Type: application/json" -d "{\"indicator_id\":\"IAM-RAI-020\",\"value\":-4}"
+
 # History, with the band each value evaluated to
 curl.exe http://localhost:8000/api/observations/SOC-KRI-006
 curl.exe "http://localhost:8000/api/observations/SOC-KRI-006?limit=5"
@@ -198,7 +251,63 @@ curl.exe http://localhost:8000/api/tracking
 
 ---
 
-## 9. Remote host
+## 9. Prove the authentication and the rate limit
+
+Start the server with keys set, then:
+
+```powershell
+$env:API_KEYS = "k-demo-alpha:a.khan,k-demo-beta:z.athar"
+python -m uvicorn api:app --port 8000
+```
+
+```powershell
+# No key -> 401 with a WWW-Authenticate header
+curl.exe -i http://localhost:8000/api/indicators
+
+# Wrong key -> 401. The key is never echoed back
+curl.exe -i -H "X-API-Key: k-nope" http://localhost:8000/api/indicators
+
+# Valid key -> 200
+curl.exe -H "X-API-Key: k-demo-alpha" http://localhost:8000/api/indicators
+
+# /api/health is the ONLY open route - a load-balancer probe has no key to present.
+# It reports authentication.ok, so an open API is visible before it is exposed
+curl.exe http://localhost:8000/api/health
+```
+
+**The forgery test.** Submit a `reviewer` the caller has no right to and confirm what is
+actually recorded:
+
+```powershell
+$H = @{ "X-API-Key" = "k-demo-alpha"; "Content-Type" = "application/json" }
+$s = Invoke-RestMethod http://localhost:8000/api/search -Method Post -Headers $H `
+     -Body '{"risk":"contractors retain privileged access after their engagement ends"}'
+$body = @{ search_id = $s.search_id; reviewer = "THE CHIEF EXECUTIVE"
+           decisions = @(@{ indicator_id = $s.recommended[0].indicator_id
+                            decision = "accepted" }) } | ConvertTo-Json -Depth 5
+(Invoke-RestMethod http://localhost:8000/api/reviews -Method Post -Headers $H -Body $body).reviewer
+# -> a.khan     the body value is discarded; the key's principal is what the trail carries
+```
+
+**The rate limit.** 31 duplicate scans in a minute against a limit of 30:
+
+```powershell
+1..31 | ForEach-Object {
+  curl.exe -s -o NUL -w "$_ -> %{http_code}`n" -X POST `
+    "http://localhost:8000/api/duplicates/scan?adjudicate=false" -H "X-API-Key: k-demo-alpha"
+}
+# calls 1-30 -> 200, call 31 -> 429
+
+# The 429 carries Retry-After, so a client can back off correctly
+curl.exe -s -D - -o NUL -X POST "http://localhost:8000/api/duplicates/scan?adjudicate=false" -H "X-API-Key: k-demo-alpha"
+
+# Counted PER PRINCIPAL - the other key is unaffected
+curl.exe -s -o NUL -w "%{http_code}`n" -X POST "http://localhost:8000/api/duplicates/scan?adjudicate=false" -H "X-API-Key: k-demo-beta"
+```
+
+---
+
+## 10. Remote host
 
 Swap the base URL, everything else is identical:
 

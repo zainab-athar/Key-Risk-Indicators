@@ -16,9 +16,9 @@ import sys
 from core import db as dbmod
 from core.llm import make_llm
 from stage3_review import store as review_store
-from stage4_thresholds import options as opt_mod, store, validate
+from stage4_thresholds import options as opt_mod, present, store, validate
 
-W = 84
+W = present.W
 
 # label -> (days between recordings, human label)
 FREQUENCIES = [
@@ -57,16 +57,9 @@ def suggest_frequency(indicator):
     return "monthly"
 
 
-def _print_conditions(w, conditions, indent="        "):
-    from stage4_thresholds.cli import _fmt_condition, BAND_SYMBOL
-    for band in ("green", "amber", "red"):
-        rows = [c for c in conditions if c["band"] == band]
-        if not rows:
-            w(f"{indent}{BAND_SYMBOL[band]}  (none)\n")
-            continue
-        for i, c in enumerate(rows):
-            prefix = BAND_SYMBOL[band] if i == 0 else "     "
-            w(f"{indent}{prefix}  {_fmt_condition(c)}\n")
+# Shared formatting lives in present.py, below both this module and cli.py. It used to be
+# imported from cli.py INSIDE this function, purely to break the import cycle between them.
+_print_conditions = present.print_conditions
 
 
 def show_options(w, indicator, options, context):
@@ -278,25 +271,27 @@ def review_one(w, conn, indicator_id, risk_id, session_id, chosen_by, llm):
         "record_frequency": frequency,
         "next_due": due,
     }
-    pid = store.save_proposal(conn, proposal)
+    # The options were derived before the reviewer read four of them and chose one, so the
+    # connection may have been idle long enough for the server to close it. Checked at the
+    # last moment before the write, not after the decision is already lost.
+    conn = dbmod.ensure_alive(conn)
 
-    # exactly one current threshold per indicator - re-basing supersedes rather than
-    # duplicating, otherwise the tracking table shows the indicator twice with two
-    # different sets of bands and no way to know which a value should be judged against
+    # Exactly one current threshold per indicator. save_chosen_proposal() supersedes the
+    # previous one in the SAME transaction - doing it as two commits left a window in which
+    # two thresholds were current, and Stage 6 would not know which bands to judge against.
     if proposal["chosen"]:
-        superseded = store.supersede_chosen(conn, indicator_id, risk_id,
-                                            except_proposal_id=pid)
-        if superseded:
-            w(f"\n  Superseded {superseded} earlier threshold(s) for {indicator_id} "
-              f"(kept on the record, no longer current).\n")
+        pid = store.save_chosen_proposal(conn, proposal)
+    else:
+        pid = store.save_proposal(conn, proposal)
 
     w(f"\n  Saved {pid}: {picked['method_code']}"
       + (f", recording {frequency}, first value due {due}" if frequency else "")
       + ".\n")
     w("  This is a PROPOSAL. No threshold is active - sign-off is Stage 5.\n")
 
-    # keep the alternatives on the record, unchosen
-    _save_alternatives(conn, proposal, options, picked, context, chosen_by)
+    # keep the alternatives on the record, unchosen. Lives in store.py so the API records
+    # them too - it previously did not, giving the same decision a weaker trail over HTTP.
+    store.save_alternatives(conn, proposal, options, picked, created_by=chosen_by)
     return "continue"
 
 
@@ -304,39 +299,6 @@ def _ai_note(context):
     advice = context.get("ai_advice") or {}
     bits = [advice.get("rationale"), advice.get("concerns")]
     return "  ".join(b for b in bits if b) or None
-
-
-def _save_alternatives(conn, chosen_proposal, options, picked, context, chosen_by):
-    """Record the options NOT taken, so the comparison is auditable.
-
-    Without this, "we considered a 12-period mean and rejected it" is a claim nobody can
-    check. Alternatives are stored with chosen=0 and no schedule.
-    """
-    saved = 0
-    for o in options:
-        if o["key"] == picked["key"] or o["method_code"] == "manual_entry":
-            continue
-        if not o["conditions"]:
-            continue
-        status, findings = o["validation"]
-        alt = dict(chosen_proposal)
-        alt.update({
-            "proposal_id": None,
-            "method_code": o["method_code"],
-            "method_source": o["method_source"],
-            "route": o["route"],
-            "calc_trace": o["trace"],
-            "conditions": o["conditions"],
-            "validation_status": status or "warnings",
-            "validation_notes": validate.format_findings(findings, indent=""),
-            "status": "withdrawn",                 # considered, not selected
-            "blocked_reason": f"Not selected. Reviewer chose {picked['method_code']}.",
-            "chosen": 0, "chosen_at": None, "chosen_by": None, "chosen_reason": None,
-            "record_frequency": None, "next_due": None,
-        })
-        store.save_proposal(conn, alt)
-        saved += 1
-    return saved
 
 
 def run(conn, chosen_by, llm=None, indicator_id=None, limit=None):

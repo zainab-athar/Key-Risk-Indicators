@@ -164,5 +164,33 @@ CREATE TABLE IF NOT EXISTS threshold_proposal_condition (
   PRIMARY KEY (condition_id),
   KEY idx_tpc_proposal (proposal_id, band, condition_seq),
   CONSTRAINT fk_tpc_proposal FOREIGN KEY (proposal_id)
-    REFERENCES threshold_proposal (proposal_id) ON DELETE CASCADE
+    REFERENCES threshold_proposal (proposal_id) ON DELETE CASCADE,
+
+  -- Constraints enforced by the DATABASE, not only by validate.py. The application checks
+  -- are richer - they know about direction, zero-tolerance scope and data adequacy - but
+  -- they are one code path, and a threshold written by a future importer, a manual SQL fix
+  -- or a bug would bypass them entirely. These three are the ones where a bad row is not
+  -- merely wrong but UNINTERPRETABLE by Stage 6, so it must never reach the table.
+  --
+  -- MySQL 8.0.16+ enforces CHECK; earlier versions parse and ignore it, so this is a
+  -- tightening on supported versions and harmless on older ones.
+
+  -- A 'between' condition needs both ends. With value_high NULL, evaluate() cannot decide
+  -- the band at all and every recorded value against it comes back UNKNOWN.
+  CONSTRAINT ck_tpc_between_has_both_ends CHECK (
+    operator <> 'between' OR value_high IS NOT NULL),
+
+  -- A percentage outside 0-100 is not a measurement. validate.py fails these, but nothing
+  -- stopped one being inserted by another route.
+  CONSTRAINT ck_tpc_percent_range CHECK (
+    unit <> 'percent' OR (
+      (value_low  IS NULL OR (value_low  >= 0 AND value_low  <= 100)) AND
+      (value_high IS NULL OR (value_high >= 0 AND value_high <= 100)))),
+
+  -- An operator with no number is not a comparison. Either both are present (a numeric
+  -- condition) or the condition is qualitative and must carry the text that explains it -
+  -- a row with neither is a condition that says nothing and can never be evaluated.
+  CONSTRAINT ck_tpc_condition_is_usable CHECK (
+    (operator IS NOT NULL AND value_low IS NOT NULL)
+    OR qualitative_note IS NOT NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

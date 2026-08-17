@@ -58,11 +58,18 @@ without it warnings fall back to a weaker wording-only comparison.
 
 ```powershell
 $env:PYTHONIOENCODING = "utf-8"
-python main.py doctor
+python main.py test          # 234 assertions, no database or AI needed
+python main.py doctor        # is everything actually wired up?
 ```
 
+`test` proves the logic is intact and needs nothing but the packages in
+`requirements.txt` — so it is also the fastest way to tell a broken install from a broken
+database. `doctor` then checks the things a unit test cannot: that MySQL is reachable, the
+library loaded, and the model key works.
+
 Expect all `[OK]`. The two `[INFO]` lines (43 id/type conflicts, the quality-bar settings)
-are expected findings, not problems.
+are expected findings, not problems. A `[WARN]` about `API_KEYS` is expected too until you
+set it — see §4a.
 
 ---
 
@@ -128,6 +135,7 @@ Useful for scripting, capturing output, or jumping straight to one tool.
 
 | Command | Does | Cost |
 |---|---|---|
+| `python main.py test` `-v` | the automated suite — 234 assertions over the deterministic core. **Run before every push** | instant, offline, free |
 | `python main.py doctor` | health check — run this first if anything misbehaves | instant |
 | `python main.py init-db` | **first run** — build the whole database from the workbook | ~10s |
 | `python main.py setup` | create/repair the review + threshold tables only (additive) | instant |
@@ -183,6 +191,46 @@ curl.exe http://localhost:8000/api/health
 Docs at **http://localhost:8000/docs**. All 18 endpoints with copy-paste commands:
 **[API.md](API.md)**.
 
+### 4a. Two deployment rules that are not optional
+
+**Set `API_KEYS` before anyone but you can reach the port.**
+
+```
+API_KEYS=k-a1b2c3d4e5:a.khan,k-f6g7h8i9j0:z.athar
+```
+
+Each entry is `key:principal`. The **principal is what gets written into the audit trail** —
+`reviewer` and `chosen_by` in the request body are ignored when a key is presented. That is
+the point: a decision log whose signatures are self-asserted proves nothing about who
+approved anything.
+
+With `API_KEYS` **unset** the API runs **open**: every route except `/api/health` still
+works, decisions are attributed to `anonymous`, and a `reviewer` sent in the body is recorded
+with `(unverified)` appended. Acceptable for a localhost demo, and nowhere else.
+`GET /api/health` reports `authentication: ok=false` while it is open, and
+`python main.py doctor` prints a `[WARN]`, so this is visible without going looking.
+
+Generate keys with anything unguessable — `python -c "import secrets; print('k-'+secrets.token_hex(12))"`.
+
+**Run ONE worker process. Not `--workers 4`.**
+
+Two pieces of state live in the process, not the database:
+
+| State | Why it is in memory | What breaks with several workers |
+|---|---|---|
+| `search_id` → the exact shortlist the model produced | re-running the search returns different scores and wording, and an audit trail that cannot reproduce its own evidence is worthless | `POST /api/reviews` fails with an unknown `search_id` whenever the review lands on a different worker from the search — intermittently, and only under load |
+| per-principal rate-limit counters | a cost guard, not a fair scheduler | the effective limit becomes *limit × workers* |
+
+Neither corrupts data — the review is refused rather than recorded against a re-derived
+shortlist, which is the correct failure. But it fails *intermittently*, which is the
+expensive kind of bug to diagnose. So: one worker, and scale by putting the whole service
+behind a single instance rather than by adding workers. Moving the cache to Redis is the fix
+if that is ever not enough; `SearchResultStore` in `api/services/cache.py` is already the
+interface for it.
+
+A restart clears both. Shortlists are cached for `API_SEARCH_CACHE_TTL` (1 hour) anyway, so
+`search_id unknown or expired` after a deploy is expected — re-run the search.
+
 ---
 
 ## 5. A demonstration script
@@ -230,6 +278,11 @@ Everything lives in `.env`. Only two values are required.
 | `DEDUPE_SHORTLIST_THRESHOLD` | `0.25` | live bar for unjudged pairs — keep ≤ nominate |
 | `DEDUPE_MAX_PAIRS` | `40` | cost guard per scan |
 | `API_SEARCH_CACHE_TTL` | `3600` | seconds a `search_id` stays valid |
+| `API_KEYS` | — | `key:principal` pairs. **Unset = the API is open.** See §4a |
+| `API_MODEL_CALLS_PER_WINDOW` | `30` | per principal, for the two model-backed routes |
+| `API_RATE_LIMIT_WINDOW` | `60` | seconds in that window |
+| `LLM_TIMEOUT` | `120` | seconds before a model call is abandoned |
+| `LLM_MAX_RETRIES` | `3` | retries on 429/5xx, with exponential backoff |
 | `API_ENABLE_DOCS` | `true` | serve `/docs` |
 | `API_CORS_ORIGINS` | `*` | comma-separated |
 | `API_ROOT_PATH` | — | sub-path behind a reverse proxy |
@@ -261,8 +314,12 @@ Raising the floor above the top score forces the quality bar to abstain.
 | Duplicate scan nominates 0 pairs | the threshold drifted above the library's range. Check the distribution line it prints, then `--threshold 0.22` |
 | Overlap warnings look weak (`SUSPECTED` only) | `exports/dq_indicator_duplicates.csv` is missing. `python main.py dedupe` |
 | API returns 503 `setup_required` | working tables missing. `python main.py setup` |
-| API `search_id` unknown or expired | shortlists are cached ~1 hour and **do not survive a server restart**. Re-run `POST /api/search` |
+| API `search_id` unknown or expired | shortlists are cached ~1 hour and **do not survive a server restart**. Re-run `POST /api/search`. If it happens *intermittently* under load, you are running more than one worker — see §4a |
+| API returns 401 | `API_KEYS` is set and the `X-API-Key` header is missing or wrong |
+| API returns 429 | the per-principal model-call limit. Honour `Retry-After`, or raise `API_MODEL_CALLS_PER_WINDOW` |
+| Decisions recorded as `anonymous` | `API_KEYS` is unset, so the API is open. See §4a |
 | API changes not taking effect | uvicorn failed to bind and the old process is still serving. Check the log for `error while attempting to bind` |
+| `python main.py test` fails | do not push. The suite is offline and deterministic, so a failure is a real regression, not a flake |
 | A threshold keeps reappearing as "needs one" | its mandated threshold fails validation, so nothing was chosen. Use the **manual entry** option with the contradiction resolved, and raise the source-data defect |
 
 ---

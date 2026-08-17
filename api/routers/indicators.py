@@ -9,10 +9,12 @@ from api.dependencies import (get_data_quality_service, get_duplicate_service,
                               get_indicator_service)
 from api.schemas import (DuplicateScanResponse, IdTypeConflictResponse, IndicatorDetail,
                          IndicatorSummary)
+from api.security import Principal, current_principal, model_call_guard
 from api.services.catalogue import (DataQualityService, DuplicateService,
                                     IndicatorService)
 
-router = APIRouter(tags=["indicators"])
+# See api/routers/workflow.py - authentication is declared at the router.
+router = APIRouter(tags=["indicators"], dependencies=[Depends(current_principal)])
 
 
 @router.get("/indicators", response_model=list[IndicatorSummary],
@@ -75,10 +77,14 @@ def scan_duplicates(
         description="True sends nominated pairs to the model for a verdict (costs calls). "
                     "False returns wording-only nominations and writes them to a separate "
                     "file so real verdicts are not overwritten.")] = True,
+    _limit: Annotated[Principal, Depends(model_call_guard("duplicate_scan"))] = None,
 ) -> dict:
     """Two stages: score every pair locally, then have the model judge only the nominees.
 
     Wording alone pairs unrelated indicators; sending all 3,160 pairs to a model is slow
     and expensive. Nothing is merged, retired or edited by this call.
+
+    This is the heaviest route in the API - roughly a dozen model calls per scan - so it is
+    rate limited per principal (`API_MODEL_CALLS_PER_WINDOW`).
     """
     return service.scan(threshold=threshold, use_llm=adjudicate)

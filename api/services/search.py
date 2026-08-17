@@ -26,8 +26,14 @@ class SearchService(LlmBackedService):
     def search(self, risk: str, top_k: int) -> dict[str, Any]:
         from stage2_search.search import recommend_indicators
 
+        # ONE client for the whole request. This used to call self._llm_provider() again
+        # further down just to read the model name, constructing a second and third provider
+        # per search - and reaching past the interface into `.s.model` to do it, so a
+        # provider without that private attribute silently recorded the model as "unknown"
+        # in the audit snapshot. LLMClient exposes `model`; that is what the snapshot uses.
+        client = self.llm()
         with self.connection() as conn:
-            result = recommend_indicators(risk, top_k=top_k, llm=self.llm(), conn=conn)
+            result = recommend_indicators(risk, top_k=top_k, llm=client, conn=conn)
 
         recommended = [self._candidate(c, "recommended", i)
                        for i, c in enumerate(result["candidates"], 1)]
@@ -44,8 +50,7 @@ class SearchService(LlmBackedService):
             "agent_note": result.get("note"),
             "quality_bar": result["quality_bar"],
             "candidates": {c["indicator_id"]: c for c in recommended + held_back},
-            "model": self._llm_provider().s.model if hasattr(self._llm_provider(), "s")
-            else "unknown",
+            "model": client.model,
         }
         search_id, expires_at = self._cache.put(payload)
 

@@ -20,6 +20,7 @@ database rather than taken from the model's reply.
 python -m pip install -r requirements.txt
 cp .env.example .env          # then fill in OPENROUTER_API_KEY and KRI_DB_PASS
 python main.py setup          # creates the Stage 3 review tables (safe, additive)
+python main.py test           # 234 assertions — offline, no database, no AI
 python main.py doctor         # confirms everything is wired up
 python main.py                # the guided session — start here
 ```
@@ -68,8 +69,9 @@ stage3_review/     the human check: review, store (a writer), schema
 stage4_thresholds/ the threshold engine: binding, calculator, recommend, validate, engine
 stage6_tracking/   record values + the tracking table: store, evaluate
 reports/           Excel deliverables: implementation_workbook, demo_workbook
+tests/             the automated suite — pure functions only, no DB, no AI
 Data/              the source spreadsheet the loader reads
-Docs/              IMPLEMENTATION.md · API.md · RUNBOOK.md + source documents
+Docs/              IMPLEMENTATION.md · API.md · RUNBOOK.md · CODE_REVIEW_RESPONSE.md
 exports/           generated CSVs (one is read at runtime — see below)
 steps.json         the project tracker — authoritative task status
 ```
@@ -175,6 +177,8 @@ confirmation, and why plain `setup` never touches it.
 |---|---|
 | [`Docs/IMPLEMENTATION.md`](Docs/IMPLEMENTATION.md) | architecture, the full pipeline, every table and column, inputs/outputs, diagrams, design decisions and their reasons |
 | [`Docs/API.md`](Docs/API.md) | all 18 endpoints with copy-paste curl commands, request/response shapes, status codes |
+| [`Docs/COMMANDS.md`](Docs/COMMANDS.md) | **every command in one place** — all 21 CLI commands with their flags, the flat menu, all 18 API endpoints, and the commands that demonstrate each governance control |
 | [`Docs/RUNBOOK.md`](Docs/RUNBOOK.md) | setup on a fresh machine, daily use, a demo script, troubleshooting |
-| [`Docs/pdf/`](Docs/pdf/) | the three documents above as blue-and-white PDFs, with the diagrams drawn as vector graphics - rebuild with `python main.py pdfs` |
+| [`Docs/CODE_REVIEW_RESPONSE.md`](Docs/CODE_REVIEW_RESPONSE.md) | the response to the code review: what changed, the four real defects the new test suite exposed, and every command to verify them |
+| [`Docs/pdf/`](Docs/pdf/) | the five documents above as blue-and-white PDFs, with the diagrams drawn as vector graphics - rebuild with `python main.py pdfs` |
 | `Implementation_Overview.xlsx` | the same material as a 10-sheet workbook, rebuilt with `python main.py overview` |

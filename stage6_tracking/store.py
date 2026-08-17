@@ -7,13 +7,53 @@ decision, or a threshold proposal.
 import datetime as dt
 
 
+class ImpossibleValue(ValueError):
+    """A recorded value that its own unit makes impossible."""
+
+
+def check_value(value, unit):
+    """Reject values the unit makes impossible. Returns the reason, or None if it is fine.
+
+    Worth doing at the point of entry rather than leaving to a reviewer, because an
+    observation is not just displayed - it feeds `calculator.calculate`, and a typo'd -12 or
+    a 3000% sits in the history for twelve periods pulling every mean and standard deviation
+    computed from it. By the time the threshold looks wrong, the cause is a year old.
+
+    Only impossibilities are rejected, not surprises. A count of 4,000 might be alarming but
+    it is a real number someone may need to record; a count of -4 is not a measurement.
+    """
+    if value is None:
+        return "no value was supplied"
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return f"{value!r} is not a number"
+    if v != v or v in (float("inf"), float("-inf")):        # NaN or infinity
+        return f"{value!r} is not a finite number"
+    unit = (unit or "").strip().lower()
+    if unit == "count" and v < 0:
+        return (f"a count cannot be negative (got {v:g}) - counts of breaches, gaps or "
+                f"accounts have a floor of zero")
+    if unit == "percent" and not (0 <= v <= 100):
+        return (f"a percentage must be between 0 and 100 (got {v:g}) - if this is a ratio "
+                f"rather than a percentage, record it with the right unit")
+    if unit in ("days", "hours") and v < 0:
+        return f"elapsed {unit} cannot be negative (got {v:g})"
+    return None
+
+
 def record_value(conn, indicator_id, period_end, value, unit, source=None,
                  is_estimate=False):
     """Insert or update one observation for one indicator for one period.
 
     Keyed on (indicator_id, period_end), so re-entering a period CORRECTS it rather than
     creating a duplicate that would quietly distort every mean computed afterwards.
+
+    Raises ImpossibleValue if the value contradicts its unit - see check_value.
     """
+    problem = check_value(value, unit)
+    if problem:
+        raise ImpossibleValue(problem)
     with conn.cursor() as cur:
         cur.execute(
             "INSERT INTO indicator_observation "

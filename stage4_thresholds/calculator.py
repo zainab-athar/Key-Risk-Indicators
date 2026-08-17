@@ -46,6 +46,20 @@ def _bands(green_edge, red_edge, direction, unit, metric_label):
     red_edge   = the value at which it becomes unacceptable.
     Amber is the span between them, so the three bands are contiguous with no gap and
     no overlap - validate.py checks that independently rather than trusting this.
+
+    THE BOUNDARY VALUES ARE NOT SYMMETRIC BETWEEN THE TWO DIRECTIONS, and pretending
+    otherwise produced two real defects. `between` is half-open, `(low, high]`, which
+    mirrors correctly only while green is the LOW band:
+
+      lower is better   green <= g | amber (g, r] | red > r      g -> green, r -> amber
+      higher is better  green >= g | amber (r, g] | red <= r     g -> green, r -> red
+
+    For higher-is-better, amber cannot both start at r inclusively and stop below g, so red
+    is `<= r` rather than `< r`. With `<`, the red edge itself matched NO band and a value
+    sitting exactly on it came back UNKNOWN - a genuine gap. Taking the stricter reading of
+    that one value closes it; on a risk threshold, strict is the safe direction to err.
+    The green edge is green in both directions, which is the boundary that matters, and
+    core/bands.py enforces it where the operators alone cannot.
     """
     g, r = _round(green_edge), _round(red_edge)
     if direction == methods.LOWER_IS_BETTER:
@@ -57,7 +71,7 @@ def _bands(green_edge, red_edge, direction, unit, metric_label):
     return [
         {"band": "green", "operator": ">=", "value_low": g},
         {"band": "amber", "operator": "between", "value_low": r, "value_high": g},
-        {"band": "red", "operator": "<", "value_low": r},
+        {"band": "red", "operator": "<=", "value_low": r},
     ]
 
 
@@ -186,7 +200,10 @@ CALCULATORS = {
 
 
 def calculate(method_code, observations, direction, unit="count", metric_label=None):
-    """Run one statistical method. Returns (conditions, trace).
+    """Run one statistical method over its OWN window. Returns (conditions, trace).
+
+    Observations arrive oldest-first (core/db.get_observations orders by period_end ASC),
+    so the window is the LAST `method.window` values.
 
     Raises InsufficientData rather than computing from too few points - a "12-month
     baseline" derived from four numbers is worse than no threshold, because it looks
@@ -201,6 +218,15 @@ def calculate(method_code, observations, direction, unit="count", metric_label=N
     if len(values) < method.min_points:
         raise InsufficientData(method.min_points, len(values), method_code)
 
-    # newest-last so any window slicing reads naturally in the trace
-    return CALCULATORS[method_code](values, direction, unit,
-                                    metric_label or "measured value")
+    # Honour the method's window. Without this a "3-period rolling mean" handed two years
+    # of history averaged all of it and printed 24 observations under a 3-period label.
+    available = len(values)
+    if method.window:
+        values = values[-method.window:]
+
+    conditions, trace = CALCULATORS[method_code](values, direction, unit,
+                                                metric_label or "measured value")
+    if method.window and available > method.window:
+        trace += (f"\n  window: the {method.window} most recent of {available} recorded "
+                  f"observation(s) were used, as the method defines.")
+    return conditions, trace

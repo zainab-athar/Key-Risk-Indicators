@@ -46,9 +46,14 @@ SYSTEM_PROMPT = (
 # VALUE is not ("aim for under 5%"). So digits attached to a period word are allowed
 # through and everything else is masked. Masking a genuine period count made the
 # rationale read as gibberish ("requires >= ## periods") without making anything safer.
+#
+# The adjectival forms matter: "12 MONTHLY data points" is the same legitimate period count
+# as "12 months", but `months?\b` does not match "monthly", so that rationale came back as
+# "## monthly data points" - masked for no benefit, and read as though the model had been
+# caught proposing a value.
 _ALLOWED_NUMBER = re.compile(
     r"\b\d+(?=\s*[-]?\s*(period|month|week|quarter|day|observation|point|sd|"
-    r"standard deviation)s?\b)", re.I)
+    r"standard deviation)(s|ly|ily)?\b)", re.I)
 _ANY_DIGIT = re.compile(r"\d")
 _PLACEHOLDER = "\x00"
 

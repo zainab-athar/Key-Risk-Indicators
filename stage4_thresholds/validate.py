@@ -15,6 +15,7 @@ adds "amber: 1-2 events" and the bank now formally tolerates two breaches a quar
 Nothing about that looks wrong in a spreadsheet, so it is checked in code.
 """
 
+from core import bands
 from stage4_thresholds import binding
 
 FAIL, WARN, INFO = "FAIL", "WARN", "INFO"
@@ -138,10 +139,36 @@ def check(proposal, conditions, indicator):
                 findings.append((FAIL,
                     f"Bands out of order in {unit}: {b1} edge {v1} is below {b2} edge {v2}, "
                     f"but higher is better - {b2} must be the lower value."))
-            elif v1 == v2:
-                findings.append((WARN,
-                    f"{b1} and {b2} share the same edge ({v1} {unit}) - a value exactly on "
-                    f"the boundary is ambiguous. Confirm which band it falls in."))
+
+        # Overlap is checked by asking whether any value actually satisfies TWO bands, not
+        # by comparing edge numbers. Contiguous bands always share an edge number - amber
+        # 'between g..r' ends exactly where red '> r' begins - so the old equality test
+        # warned "the boundary is ambiguous" on every well-formed threshold this engine
+        # produces. That is noise, and noise is how the real findings stop being read.
+        # A genuine overlap means one recorded value would be reported as two bands.
+        for i, c1 in enumerate(group):
+            for c2 in group[i + 1:]:
+                if c1["band"] == c2["band"]:
+                    continue
+                shared = bands.overlapping_values(c1, c2)
+                if not shared:
+                    continue
+                # a single shared value is resolved by the documented boundary convention
+                # (core/bands.py: it belongs to the better band), so it is stated rather
+                # than failed; anything wider is a real ambiguity in the threshold
+                pretty = ", ".join(f"{v:g}" for v in shared[:3])
+                severity = INFO if len(shared) == 1 else FAIL
+                better, worse = sorted((c1["band"], c2["band"]), key=BAND_ORDER.get)
+                if severity is INFO:
+                    findings.append((INFO,
+                        f"{pretty} {unit} sits exactly on the {better}/{worse} boundary and "
+                        f"is reported as {better} - a value on a shared edge belongs to the "
+                        f"better band."))
+                else:
+                    findings.append((FAIL,
+                        f"{worse} and {better} OVERLAP in {unit} at {pretty} - the same "
+                        f"recorded value would satisfy both bands, so the reported status "
+                        f"would depend on evaluation order rather than on the threshold."))
 
     # ---- 4. percentage sanity ---------------------------------------------
     for c in conditions:

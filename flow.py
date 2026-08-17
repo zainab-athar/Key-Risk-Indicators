@@ -319,6 +319,12 @@ def run(reviewer=None):
     who = reviewer
     try:
         while True:
+            # This loop is paced by a human - reading a shortlist, deciding on six
+            # indicators, going to a meeting. MySQL closes an idle connection
+            # (`wait_timeout`), and without this the failure lands AFTER the reviewer has
+            # typed their decisions. One round trip per menu iteration; nothing spans
+            # iterations, so reconnecting here cannot discard an open transaction.
+            conn = dbmod.ensure_alive(conn)
             state = read_state(conn)
             dashboard(state)
 

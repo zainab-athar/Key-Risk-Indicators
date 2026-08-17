@@ -5,7 +5,7 @@ import datetime as dt
 import logging
 from typing import Any
 
-from api.errors import ConflictError, NotFoundError
+from api.errors import ConflictError, NotFoundError, ValidationError
 from api.services.base import BaseService
 
 _log = logging.getLogger("api.services.tracking")
@@ -38,6 +38,13 @@ class TrackingService(BaseService):
             resolved_unit = unit or self._unit_for(proposal)
             period = period_end or dt.date.today()
 
+            # a value its own unit makes impossible is a 422, not a 500 - the caller can fix
+            # it, and the message says how
+            problem = tracking_store.check_value(value, resolved_unit)
+            if problem:
+                raise ValidationError(
+                    f"{indicator_id}: {problem}. The threshold for this indicator is "
+                    f"expressed in '{resolved_unit}'.")
             tracking_store.record_value(conn, indicator_id, period, value, resolved_unit,
                                         source=source, is_estimate=is_estimate)
 

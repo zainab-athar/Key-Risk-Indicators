@@ -12,12 +12,16 @@ from api.schemas import (AcceptedIndicator, CalculateRequest, CalculateResponse,
                          ObservationRequest, ObservationResponse, ReviewRequest,
                          ReviewResponse, SearchRequest, SearchResponse,
                          ThresholdOptionsResponse, ThresholdResponse, TrackingResponse)
+from api.security import (Principal, attribute, current_principal, model_call_guard)
 from api.services.review import ReviewService
 from api.services.search import SearchService
 from api.services.thresholds import ThresholdService
 from api.services.tracking import TrackingService
 
-router = APIRouter()
+# Every route in this router requires a principal (or runs open, if API_KEYS is unset -
+# see api/security.py). Declared at the ROUTER so a route cannot be added without it by
+# accident; routes that need the principal's NAME also take it as a parameter.
+router = APIRouter(dependencies=[Depends(current_principal)])
 
 
 # ===================== stage 2 =====================
@@ -26,6 +30,7 @@ router = APIRouter()
 def search(
     service: Annotated[SearchService, Depends(get_search_service)],
     payload: Annotated[SearchRequest, Body()],
+    _limit: Annotated[Principal, Depends(model_call_guard("search"))],
 ) -> dict:
     """Accepts plain-English risk text or an existing Risk ID.
 
@@ -47,13 +52,19 @@ def search(
 def create_review(
     service: Annotated[ReviewService, Depends(get_review_service)],
     payload: Annotated[ReviewRequest, Body()],
+    principal: Annotated[Principal, Depends(current_principal)],
 ) -> dict:
     """Every decision stores a snapshot of what the model said, taken from the cached
     shortlist rather than the request body - a caller cannot submit a flattering score.
 
+    The recorded `reviewer` is the AUTHENTICATED PRINCIPAL, not the body field: an audit
+    trail whose signatures are self-asserted proves nothing. `reviewer` in the body is only
+    read when the API is running without `API_KEYS`, and is then marked unverified.
+
     Accepting a HELD-BACK candidate overrides the quality bar and requires `note`.
     """
-    return service.record(payload.search_id, payload.reviewer, payload.decisions)
+    reviewer = attribute(principal, payload.reviewer, "reviewer")
+    return service.record(payload.search_id, reviewer, payload.decisions)
 
 
 @router.get("/reviews/decisions", response_model=list[DecisionRecord], tags=["2. review"],
@@ -107,15 +118,21 @@ def threshold_options(
 def choose_threshold(
     service: Annotated[ThresholdService, Depends(get_threshold_service)],
     payload: Annotated[ChooseThresholdRequest, Body()],
+    principal: Annotated[Principal, Depends(current_principal)],
 ) -> dict:
     """`reason` is required when choosing a non-recommended option or entering one by hand.
+
+    `chosen_by` is the AUTHENTICATED PRINCIPAL - a threshold is a governance commitment, so
+    who set it must not be self-asserted. The body field is only read when running without
+    `API_KEYS`, and is then marked unverified.
 
     A choice that fails validation is still recorded, with `status: blocked` and the
     reason - so the same indicator is not silently retried and re-blocked with no trail.
     Choosing supersedes any earlier chosen threshold for that indicator; the old row stays
     on the record.
     """
-    return service.choose(payload)
+    return service.choose(payload.model_copy(update={
+        "chosen_by": attribute(principal, payload.chosen_by, "chosen_by")}))
 
 
 @router.get("/thresholds", response_model=list[ThresholdResponse], tags=["3. thresholds"],

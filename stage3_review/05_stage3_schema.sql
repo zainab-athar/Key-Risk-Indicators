@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS review_session (
   no_good_match     TINYINT(1)   NOT NULL DEFAULT 0, -- the agent abstained
   agent_note        TEXT         NULL,
 
+  -- 'abandoned' is never written: a session is only inserted once the reviewer saves, and
+  -- an abandoned one therefore leaves no row at all. Kept in the enum rather than dropped
+  -- because it is where a resumable, part-saved session would land if that is ever built -
+  -- but it must not be read as a state the system currently produces.
   status            ENUM('completed','abandoned') NOT NULL DEFAULT 'completed',
 
   PRIMARY KEY (session_id),

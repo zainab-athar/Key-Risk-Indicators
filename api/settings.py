@@ -62,6 +62,12 @@ class ApiSettings:
     # /docs and /redoc. Off in production is a reasonable default to override.
     enable_docs: bool = _env_bool("API_ENABLE_DOCS", True)
 
+    # Rate limit for the MODEL-BACKED routes only (/api/search, /api/duplicates/scan).
+    # These are a cost surface, not just an audit one: one search is one model call and one
+    # duplicate scan is roughly a dozen. Counted per principal.
+    model_calls_per_window: int = _env_int("API_MODEL_CALLS_PER_WINDOW", 30)
+    rate_limit_window_seconds: int = _env_int("API_RATE_LIMIT_WINDOW", 60)
+
     # composed domain settings - not re-read from the environment here
     llm: LLMSettings = field(default_factory=llm_settings)
     db: DBSettings = field(default_factory=db_settings)

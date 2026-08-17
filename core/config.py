@@ -5,9 +5,28 @@ Loads settings from the environment / .env. NEVER hardcode secrets here.
   - DB:       KRI_DB_HOST/PORT/USER/PASS/NAME
   - Ranking:  INDICATOR_MIN_SCORE, INDICATOR_RELATIVE_DROP
   - Dedupe:   DEDUPE_NOMINATE_THRESHOLD, DEDUPE_SHORTLIST_THRESHOLD, DEDUPE_BATCH_SIZE
+
+Every field uses `field(default_factory=...)` so the environment is read when a settings
+object is CONSTRUCTED, not when this module is imported. Bare `os.environ.get(...)`
+defaults are evaluated once at import and then frozen, which meant a test that set an
+environment variable and then called `llm_settings()` silently received the stale value.
 """
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default)
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.environ.get(name)
+    return int(raw) if raw not in (None, "") else default
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.environ.get(name)
+    return float(raw) if raw not in (None, "") else default
 
 try:
     from dotenv import load_dotenv
@@ -19,12 +38,25 @@ except Exception:
 
 @dataclass
 class LLMSettings:
-    provider: str = os.environ.get("LLM_PROVIDER", "openrouter")
-    base_url: str = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-    api_key: str = os.environ.get("OPENROUTER_API_KEY", "")
-    model: str = os.environ.get("OPENROUTER_MODEL", "anthropic/claude-sonnet-4.5")
+    provider: str = field(default_factory=lambda: _env("LLM_PROVIDER", "openrouter"))
+    base_url: str = field(default_factory=lambda: _env(
+        "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"))
+    api_key: str = field(default_factory=lambda: _env("OPENROUTER_API_KEY"))
+    model: str = field(default_factory=lambda: _env(
+        "OPENROUTER_MODEL", "anthropic/claude-sonnet-4.5"))
     # optional, only used for OpenRouter analytics headers
-    app_title: str = os.environ.get("OPENROUTER_APP_TITLE", "CIB STRM Indicator Agent")
+    app_title: str = field(default_factory=lambda: _env(
+        "OPENROUTER_APP_TITLE", "CIB STRM Indicator Agent"))
+
+    # Transient-failure handling. Several flows make many calls in sequence (duplicate
+    # adjudication batches, per-indicator method recommendation), so one 429 used to abort
+    # an entire run.
+    timeout_seconds: float = field(default_factory=lambda: _env_float("LLM_TIMEOUT", 120.0))
+    max_retries: int = field(default_factory=lambda: _env_int("LLM_MAX_RETRIES", 3))
+    retry_base_seconds: float = field(
+        default_factory=lambda: _env_float("LLM_RETRY_BASE_SECONDS", 1.5))
+    retry_max_seconds: float = field(
+        default_factory=lambda: _env_float("LLM_RETRY_MAX_SECONDS", 20.0))
 
     def require_key(self):
         if not self.api_key:
@@ -36,11 +68,11 @@ class LLMSettings:
 
 @dataclass
 class DBSettings:
-    host: str = os.environ.get("KRI_DB_HOST", "127.0.0.1")
-    port: int = int(os.environ.get("KRI_DB_PORT", "3306"))
-    user: str = os.environ.get("KRI_DB_USER", "root")
-    password: str = os.environ.get("KRI_DB_PASS", "")
-    database: str = os.environ.get("KRI_DB_NAME", "kri_system")
+    host: str = field(default_factory=lambda: _env("KRI_DB_HOST", "127.0.0.1"))
+    port: int = field(default_factory=lambda: _env_int("KRI_DB_PORT", 3306))
+    user: str = field(default_factory=lambda: _env("KRI_DB_USER", "root"))
+    password: str = field(default_factory=lambda: _env("KRI_DB_PASS"))
+    database: str = field(default_factory=lambda: _env("KRI_DB_NAME", "kri_system"))
 
 
 @dataclass
@@ -58,8 +90,10 @@ class RankingSettings:
                    23-point drop) which an absolute floor alone would let through,
                    because these self-reported scores bunch up at the high end.
     """
-    min_score: float = float(os.environ.get("INDICATOR_MIN_SCORE", "70"))
-    relative_drop: float = float(os.environ.get("INDICATOR_RELATIVE_DROP", "20"))
+    min_score: float = field(
+        default_factory=lambda: _env_float("INDICATOR_MIN_SCORE", 70.0))
+    relative_drop: float = field(
+        default_factory=lambda: _env_float("INDICATOR_RELATIVE_DROP", 20.0))
 
 
 @dataclass
@@ -90,10 +124,12 @@ class DedupeSettings:
     scan output and the report state where the threshold fell in the actual score
     distribution, so drift is visible rather than assumed away.
     """
-    nominate_threshold: float = float(os.environ.get("DEDUPE_NOMINATE_THRESHOLD", "0.25"))
-    shortlist_threshold: float = float(os.environ.get("DEDUPE_SHORTLIST_THRESHOLD", "0.25"))
-    max_pairs: int = int(os.environ.get("DEDUPE_MAX_PAIRS", "40"))
-    batch_size: int = int(os.environ.get("DEDUPE_BATCH_SIZE", "8"))
+    nominate_threshold: float = field(
+        default_factory=lambda: _env_float("DEDUPE_NOMINATE_THRESHOLD", 0.25))
+    shortlist_threshold: float = field(
+        default_factory=lambda: _env_float("DEDUPE_SHORTLIST_THRESHOLD", 0.25))
+    max_pairs: int = field(default_factory=lambda: _env_int("DEDUPE_MAX_PAIRS", 40))
+    batch_size: int = field(default_factory=lambda: _env_int("DEDUPE_BATCH_SIZE", 8))
 
 
 def llm_settings() -> LLMSettings:

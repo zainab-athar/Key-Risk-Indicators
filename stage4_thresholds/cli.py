@@ -14,39 +14,15 @@ import sys
 
 from core import db as dbmod
 from core.llm import make_llm
-from stage4_thresholds import calculator, engine, methods, store, validate
+from stage4_thresholds import calculator, engine, methods, present, store, validate
 
-W = 84
-BAND_SYMBOL = {"green": "GREEN", "amber": "AMBER", "red": "RED  "}
-
-
-def banner(text, char="="):
-    return f"\n{char * W}\n{text}\n{char * W}\n"
-
-
-def _fmt_condition(c):
-    """One band condition as a readable inequality."""
-    op, low, high = c.get("operator"), c.get("value_low"), c.get("value_high")
-    unit = c.get("unit") or ""
-    if op == "between" and high is not None:
-        expr = f"> {_num(low)} and <= {_num(high)} {unit}".strip()
-    elif op and low is not None:
-        expr = f"{op} {_num(low)} {unit}".strip()
-    elif c.get("qualitative_note"):
-        expr = "(qualitative - see note)"
-    else:
-        expr = "(no numeric condition)"
-    label = c.get("metric_label") or ""
-    join = f"  {c['join_to_next']}" if c.get("join_to_next") else ""
-    flag = "  [NEEDS HUMAN]" if c.get("needs_human") else ""
-    return f"{expr}{('   ' + label) if label else ''}{join}{flag}"
-
-
-def _num(v):
-    if v is None:
-        return "-"
-    f = float(v)
-    return str(int(f)) if f == int(f) else f"{f:g}"
+# Shared with choose.py, which also has to print bands. Defined in present.py rather than
+# here so the two modules do not have to import each other - see present.py's docstring.
+W = present.W
+BAND_SYMBOL = present.BAND_SYMBOL
+banner = present.banner
+_fmt_condition = present.fmt_condition
+_num = present.num
 
 
 def print_proposal(w, p, show_trace=True):

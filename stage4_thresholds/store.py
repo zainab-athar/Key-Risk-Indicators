@@ -35,8 +35,12 @@ def require_tables(conn):
             "Stage 4 tables not found. Run once:\n  python main.py setup")
 
 
-def next_proposal_id(conn, when=None):
-    """TP-YYYYMMDD-NNN, derived from stored rows rather than a counter file."""
+def next_proposal_id(conn, when=None, offset=0):
+    """TP-YYYYMMDD-NNN, derived from stored rows rather than a counter file.
+
+    Read-then-insert races under the concurrent API, so `offset` lets the caller retry
+    with the next number after a primary-key collision - see save_chosen_proposal().
+    """
     when = when or dt.datetime.now()
     prefix = f"TP-{when:%Y%m%d}-"
     with conn.cursor() as cur:
@@ -44,7 +48,7 @@ def next_proposal_id(conn, when=None):
                     "ORDER BY proposal_id DESC LIMIT 1", (prefix + "%",))
         row = cur.fetchone()
     last = int(row["proposal_id"].rsplit("-", 1)[1]) if row else 0
-    return f"{prefix}{last + 1:03d}"
+    return f"{prefix}{last + 1 + offset:03d}"
 
 
 HEADER_COLS = [
@@ -64,8 +68,92 @@ CONDITION_COLS = [
 ]
 
 
+def save_chosen_proposal(conn, proposal, when=None, max_attempts=5):
+    """Supersede any current threshold AND record the new one in ONE transaction.
+
+    Previously save_proposal() committed the new chosen row and supersede_chosen() then
+    un-chose the old one in a second transaction. A crash or a concurrent request in that
+    window left TWO chosen thresholds for one indicator - precisely the ambiguous state the
+    rest of the code works to prevent, because Stage 6 would not know which bands to judge
+    a value against.
+
+    Also retries on a proposal-id collision, which read-then-insert makes possible under
+    the concurrent API.
+
+    Use this for anything with chosen=1. save_proposal() remains correct for alternatives
+    and blocked records, which never become current.
+    """
+    import pymysql
+
+    indicator_id = proposal["indicator_id"]
+    for attempt in range(max_attempts):
+        proposal_id = proposal.get("proposal_id") or next_proposal_id(conn, when, attempt)
+        try:
+            with conn.cursor() as cur:
+                # order matters only for readability - both statements are in one
+                # transaction, so no window exists in which both are visible
+                _supersede(cur, indicator_id, except_proposal_id=proposal_id)
+                _insert_proposal(cur, dict(proposal, proposal_id=proposal_id), when)
+            conn.commit()
+            return proposal_id
+        except pymysql.err.IntegrityError:
+            conn.rollback()
+            if proposal.get("proposal_id") or attempt == max_attempts - 1:
+                raise
+        except Exception:
+            conn.rollback()
+            raise
+    raise RuntimeError("could not allocate a proposal id")    # pragma: no cover
+
+
+def _insert_proposal(cur, proposal, when=None):
+    """Insert the header and its conditions. No commit - the caller owns the transaction."""
+    proposal_id = proposal["proposal_id"]
+    header = {c: proposal.get(c) for c in HEADER_COLS}
+    header.update({
+        "proposal_id": proposal_id,
+        "created_at": when or dt.datetime.now(),
+        "created_by": proposal.get("created_by") or "unknown",
+        "status": proposal.get("status") or "proposed",
+    })
+    placeholders = ", ".join(["%s"] * len(HEADER_COLS))
+    cur.execute(
+        f"INSERT INTO threshold_proposal ({', '.join(HEADER_COLS)}) "
+        f"VALUES ({placeholders})", tuple(header[c] for c in HEADER_COLS))
+
+    rows = []
+    for c in proposal.get("conditions") or []:
+        row = {k: c.get(k) for k in CONDITION_COLS}
+        row["proposal_id"] = proposal_id
+        rows.append(tuple(row[k] for k in CONDITION_COLS))
+    if rows:
+        cur.executemany(
+            f"INSERT INTO threshold_proposal_condition ({', '.join(CONDITION_COLS)}) "
+            f"VALUES ({', '.join(['%s'] * len(CONDITION_COLS))})", rows)
+    return proposal_id
+
+
+def _supersede(cur, indicator_id, except_proposal_id=None):
+    """Un-choose earlier current thresholds for this indicator. No commit."""
+    where = ["chosen = 1", "indicator_id = %s"]
+    params = [indicator_id]
+    if except_proposal_id:
+        where.append("proposal_id <> %s")
+        params.append(except_proposal_id)
+    cur.execute(
+        "UPDATE threshold_proposal SET chosen = 0, "
+        "  blocked_reason = CONCAT(COALESCE(blocked_reason,''), %s), "
+        "  record_frequency = NULL, next_due = NULL "
+        f"WHERE {' AND '.join(where)}",
+        tuple(["\n[superseded] replaced by a newer chosen threshold"] + params))
+    return cur.rowcount
+
+
 def save_proposal(conn, proposal, when=None):
     """Insert one proposal plus its conditions. Returns the proposal_id.
+
+    For anything with chosen=1 use save_chosen_proposal() instead, which supersedes the
+    previous current threshold in the SAME transaction.
 
     A BLOCKED proposal is still recorded, with status='blocked' and the reason. That is
     deliberate: "we could not set a threshold for this indicator and here is exactly
@@ -73,34 +161,55 @@ def save_proposal(conn, proposal, when=None):
     silently retried and re-blocked with no trail.
     """
     proposal_id = proposal.get("proposal_id") or next_proposal_id(conn, when)
-    now = when or dt.datetime.now()
-
-    header = {c: proposal.get(c) for c in HEADER_COLS}
-    header.update({
-        "proposal_id": proposal_id,
-        "created_at": now,
-        "created_by": proposal.get("created_by") or "unknown",
-        "status": proposal.get("status") or "proposed",
-    })
-
-    placeholders = ", ".join(["%s"] * len(HEADER_COLS))
-    with conn.cursor() as cur:
-        cur.execute(
-            f"INSERT INTO threshold_proposal ({', '.join(HEADER_COLS)}) "
-            f"VALUES ({placeholders})",
-            tuple(header[c] for c in HEADER_COLS))
-
-        rows = []
-        for c in proposal.get("conditions") or []:
-            row = {k: c.get(k) for k in CONDITION_COLS}
-            row["proposal_id"] = proposal_id
-            rows.append(tuple(row[k] for k in CONDITION_COLS))
-        if rows:
-            cur.executemany(
-                f"INSERT INTO threshold_proposal_condition ({', '.join(CONDITION_COLS)}) "
-                f"VALUES ({', '.join(['%s'] * len(CONDITION_COLS))})", rows)
-    conn.commit()
+    try:
+        with conn.cursor() as cur:
+            _insert_proposal(cur, dict(proposal, proposal_id=proposal_id), when)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     return proposal_id
+
+
+def save_alternatives(conn, chosen_proposal, options, picked, created_by=None):
+    """Record the derived-but-not-taken options, so the comparison stays auditable.
+
+    Shared by the CLI and the API. It lived only in stage4_thresholds/choose.py, so a
+    threshold chosen over HTTP left a weaker audit trail than the identical decision made
+    at the terminal - "we considered a 12-period mean and rejected it" was answerable in
+    one interface and not the other.
+
+    Stored with chosen=0 and status='withdrawn', and never superseding anything.
+    """
+    saved = 0
+    for option in options or []:
+        if option["key"] == picked["key"] or option["method_code"] == "manual_entry":
+            continue
+        if not option.get("conditions"):
+            continue
+        status, findings = option.get("validation", (None, []))
+        from stage4_thresholds import validate
+
+        alt = dict(chosen_proposal)
+        alt.update({
+            "proposal_id": None,
+            "method_code": option["method_code"],
+            "method_source": option["method_source"],
+            "route": option["route"],
+            "calc_trace": option.get("trace"),
+            "conditions": option["conditions"],
+            "validation_status": status or "warnings",
+            "validation_notes": validate.format_findings(findings, indent=""),
+            "status": "withdrawn",
+            "blocked_reason": f"Not selected. Reviewer chose {picked['method_code']}.",
+            "chosen": 0, "chosen_at": None, "chosen_by": None, "chosen_reason": None,
+            "record_frequency": None, "next_due": None,
+        })
+        if created_by:
+            alt["created_by"] = created_by
+        save_proposal(conn, alt)
+        saved += 1
+    return saved
 
 
 def indicators_with_proposals(conn):
@@ -158,20 +267,13 @@ def supersede_chosen(conn, indicator_id, risk_id=None, except_proposal_id=None):
     history of what was decided and when stays intact. Re-basing a threshold later (once
     enough history exists to replace a hand-entered one) is a normal event, not an error.
     """
-    where = ["chosen = 1", "indicator_id = %s"]
-    params = [indicator_id]
-    if except_proposal_id:
-        where.append("proposal_id <> %s")
-        params.append(except_proposal_id)
-    with conn.cursor() as cur:
-        cur.execute(
-            "UPDATE threshold_proposal SET chosen = 0, "
-            "  blocked_reason = CONCAT(COALESCE(blocked_reason,''), %s), "
-            "  record_frequency = NULL, next_due = NULL "
-            f"WHERE {' AND '.join(where)}",
-            tuple([f"\n[superseded] replaced by a newer chosen threshold"] + params))
-        n = cur.rowcount
-    conn.commit()
+    try:
+        with conn.cursor() as cur:
+            n = _supersede(cur, indicator_id, except_proposal_id)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     return n
 
 

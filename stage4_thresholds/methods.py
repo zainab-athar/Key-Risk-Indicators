@@ -20,7 +20,19 @@ HIGHER_IS_BETTER = "higher_is_better"
 
 
 class Method:
-    def __init__(self, code, label, route, min_points, description, ai_selectable=True):
+    """A calculation method.
+
+    `window` is the number of MOST RECENT observations the method is defined over, and it
+    is not the same thing as `min_points`. min_points is a floor below which the method
+    refuses; window is the span it actually uses. They were conflated, so a
+    "3-period rolling mean" handed 24 months of history averaged all 24 and printed them
+    under a "3-period" label - a wrong threshold that looked authoritative and whose own
+    trace contradicted its name. window=None means "use all available history", which is
+    only correct for the rule-driven methods that do no arithmetic.
+    """
+
+    def __init__(self, code, label, route, min_points, description, ai_selectable=True,
+                 window=None):
         self.code = code
         self.label = label
         self.route = route
@@ -29,6 +41,7 @@ class Method:
         # methods the AI may NOT pick: they are decided by the binding/zero-tolerance
         # rules before the AI is consulted at all
         self.ai_selectable = ai_selectable
+        self.window = window
 
     def __repr__(self):
         return f"Method({self.code})"
@@ -50,18 +63,23 @@ CATALOGUE = [
            ai_selectable=False),
 
     # ---- the AI may choose from these (task 4.4), engine computes (task 4.3) ----
+    # window == the number of most recent observations used. The name and the window must
+    # agree, or the trace contradicts the label.
     Method("mean_3m", "3-period rolling mean", ROUTE_STATISTICAL, 3,
-           "Amber at the recent mean, Red at twice it. For young or volatile metrics "
-           "where a long baseline does not exist yet. Coarse but honest about that."),
+           "Amber at the recent mean, Red at twice it. Uses the 3 most recent periods. "
+           "For young or volatile metrics where a long baseline does not exist yet.",
+           window=3),
     Method("mean_sd_12m", "12-period mean + standard deviation", ROUTE_STATISTICAL, 12,
-           "Amber at mean + 1 SD, Red at mean + 2 SD. The default for a stable metric "
-           "with a year of history - bands sit where the metric genuinely became unusual."),
+           "Amber at mean + 1 SD, Red at mean + 2 SD, over the 12 most recent periods. "
+           "The default for a stable metric with a year of history.", window=12),
     Method("percentile_12m", "12-period percentiles", ROUTE_STATISTICAL, 12,
-           "Amber at the 75th percentile, Red at the 90th. Preferred over mean+SD when "
-           "the history is skewed or spiky, because a few large spikes inflate an SD."),
-    Method("best_observed", "Best observed period", ROUTE_STATISTICAL, 6,
-           "Amber slightly worse than the best period achieved, Red at the median. For "
-           "improvement metrics where the aim is to hold a demonstrated best, not the average."),
+           "Amber at the 75th percentile, Red at the 90th, over the 12 most recent "
+           "periods. Preferred over mean+SD when the history is skewed or spiky, because "
+           "a few large spikes inflate an SD.", window=12),
+    Method("best_observed", "Best observed period (last 12)", ROUTE_STATISTICAL, 6,
+           "Amber slightly worse than the best period achieved, Red at the median, over "
+           "the 12 most recent periods. For improvement metrics where the aim is to hold "
+           "a demonstrated best, not the average.", window=12),
 ]
 
 BY_CODE = {m.code: m for m in CATALOGUE}

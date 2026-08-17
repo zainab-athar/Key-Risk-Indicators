@@ -27,9 +27,13 @@ class ApiError(Exception):
     code: str = "internal_error"
     public_message: str = "The request could not be completed."
 
-    def __init__(self, message: str | None = None, *, details: Any = None) -> None:
+    def __init__(self, message: str | None = None, *, details: Any = None,
+                 headers: dict[str, str] | None = None) -> None:
         super().__init__(message or self.public_message)
         self.details = details
+        # For statuses whose contract includes a header - 429 must carry Retry-After, or a
+        # client has no way to back off correctly.
+        self.headers = headers or {}
         self._message = message
 
     def to_body(self, request_id: str) -> dict[str, Any]:
@@ -92,7 +96,7 @@ async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
     log("%s %s -> %s %s: %s", request.method, request.url.path, exc.status_code,
         exc.code, exc, exc_info=exc.status_code >= 500)
     return JSONResponse(status_code=exc.status_code, content=exc.to_body(request_id),
-                        headers={"x-request-id": request_id})
+                        headers={"x-request-id": request_id, **exc.headers})
 
 
 async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:

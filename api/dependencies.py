@@ -21,6 +21,7 @@ from api.services.review import ReviewService
 from api.services.search import SearchService
 from api.services.thresholds import ThresholdService
 from api.services.tracking import TrackingService
+from api.security import Authenticator, RateLimiter
 from api.settings import ApiSettings, api_settings
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -39,6 +40,19 @@ def _connection_provider() -> Any:
 
 def _llm_provider() -> Any:
     return make_llm(get_settings().llm)
+
+
+@lru_cache(maxsize=1)
+def get_authenticator() -> Authenticator:
+    """Built once, so the open-mode warning is logged at startup rather than per request."""
+    return Authenticator()
+
+
+@lru_cache(maxsize=1)
+def get_rate_limiter() -> RateLimiter:
+    settings = get_settings()
+    return RateLimiter(limit=settings.model_calls_per_window,
+                       window_seconds=settings.rate_limit_window_seconds)
 
 
 @lru_cache(maxsize=1)

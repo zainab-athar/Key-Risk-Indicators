@@ -18,6 +18,9 @@
     python main.py demo                     build the demonstration workbook (uses AI)
     python main.py overview                 build the implementation workbook (free)
     python main.py pdfs                     render Docs/*.md as PDFs (free)
+    python main.py test                     run the automated test suite (offline, no AI,
+                                            no database - a few hundredths of a second)
+    python main.py test -v                  ...naming every test as it runs
     python main.py doctor                   health check - is everything wired up?
     python main.py init-db                  FIRST RUN: build the whole database from the
                                             source workbook, in one command
@@ -299,6 +302,46 @@ def cmd_setup(argv):
     return 0
 
 
+def cmd_test(argv):
+    """Run the automated suite. No AI, no database, no network - so it always works.
+
+    Wrapped rather than left to `python -m unittest` because the modules under test log at
+    INFO and WARNING, and 30 lines of "API_KEYS is not set" between the dots buries the one
+    line that matters. Logging is quietened, the result is summarised, and the exit code is
+    honest so this can gate a push.
+    """
+    import logging
+    import unittest
+
+    verbose = any(a in ("-v", "--verbose") for a in argv)
+    # the suite deliberately exercises the failure paths, which log loudly by design
+    logging.disable(logging.WARNING if verbose else logging.CRITICAL)
+
+    w("\n" + LINE + "\n  AUTOMATED TESTS\n" + LINE + "\n")
+    suite = unittest.defaultTestLoader.discover(
+        start_dir=os.path.join(ROOT, "tests"), top_level_dir=ROOT)
+    result = unittest.TextTestRunner(verbosity=2 if verbose else 1,
+                                     stream=sys.stdout).run(suite)
+    logging.disable(logging.NOTSET)
+
+    w(LINE + "\n")
+    passed = result.testsRun - len(result.failures) - len(result.errors)
+    w(f"  {passed}/{result.testsRun} passed")
+    if result.skipped:
+        w(f", {len(result.skipped)} skipped")
+    w("\n")
+    if result.wasSuccessful():
+        w("  These cover the deterministic core: the threshold parser, the statistical\n"
+          "  calculator, band validation, which band a value falls into, the quality bar,\n"
+          "  duplicate scoring, API authentication. The model and database paths are\n"
+          "  covered by 'python main.py doctor' instead.\n")
+    else:
+        w(f"  {len(result.failures)} failure(s), {len(result.errors)} error(s) above. "
+          f"Do not push.\n")
+    w(LINE + "\n")
+    return 0 if result.wasSuccessful() else 1
+
+
 def cmd_doctor(argv):
     """Check everything the agent needs, and say plainly what is missing."""
     ok = True
@@ -386,6 +429,17 @@ def cmd_doctor(argv):
         w("  [WARN] No adjudicated duplicate verdicts. Overlap warnings will fall back\n"
           "         to a weaker wording check. Fix with:  python main.py dedupe\n")
 
+    # --- REST API authentication: only matters if the API is served, but silence here is
+    #     how an open API reaches a network. Not a [FAIL] because the CLI does not need it.
+    if os.environ.get("API_KEYS", "").strip():
+        n_keys = len([e for e in os.environ["API_KEYS"].split(",") if e.strip()])
+        w(f"  [OK]   REST API authentication enabled ({n_keys} API key(s)). Reviewer names\n"
+          "         are taken from the key, not the request body.\n")
+    else:
+        w("  [WARN] API_KEYS is not set. If you serve the REST API it will be OPEN, and\n"
+          "         decisions will be recorded as 'anonymous'. Fine for a localhost demo;\n"
+          "         set API_KEYS in .env before exposing it to anyone else.\n")
+
     bar = ranking_settings()
     w(f"  [INFO] Quality bar: score >= {bar.min_score:g} AND within "
       f"{bar.relative_drop:g} points of the top candidate\n")
@@ -440,10 +494,18 @@ MENU = [
     ("6", "Duplicate scan", "Find near-duplicate indicators. USES AI, ~1 min.", cmd_dedupe),
     ("7", "Demo workbook", "6 examples, 4 sheets. USES AI, a few minutes.", cmd_demo),
     ("8", "Overview workbook", "Implementation reference, 10 sheets. Free.", cmd_overview),
-    ("9", "Documentation PDFs", "Render Docs/*.md as blue-and-white PDFs. Free.", cmd_pdfs),
+    ("p", "Documentation PDFs", "Render Docs/*.md as blue-and-white PDFs. Free.", cmd_pdfs),
     ("9", "Health check", "Is everything wired up correctly?", cmd_doctor),
     ("s", "Project status", "Stage/task status from steps.json.", cmd_status),
+    ("x", "Run tests", "The automated suite. Offline, instant, free.", cmd_test),
 ]
+
+# The menu is dispatched through a dict, so a repeated key silently made one option
+# unreachable - "Documentation PDFs" and "Health check" both sat on "9" and only the health
+# check ever ran. Asserted at import so the next duplicate is a startup error, not a
+# feature that quietly does not exist.
+_duplicate_hotkeys = sorted({k for k, *_ in MENU if [x for x, *_ in MENU].count(k) > 1})
+assert not _duplicate_hotkeys, f"duplicate menu hotkey(s): {_duplicate_hotkeys}"
 
 
 def _headline():
@@ -529,7 +591,7 @@ COMMANDS = {
     "thresholds": cmd_thresholds, "record": cmd_record, "track": cmd_track,
     "dq": cmd_dq, "dedupe": cmd_dedupe, "demo": cmd_demo, "overview": cmd_overview,
     "doctor": cmd_doctor, "setup": cmd_setup, "init-db": cmd_init_db,
-    "status": cmd_status,
+    "status": cmd_status, "test": cmd_test, "tests": cmd_test,
     # `guided` is the default; `panel` is the old flat menu, kept because it is a faster
     # way to reach one specific tool once you already know the pipeline
     "pdfs": cmd_pdfs,

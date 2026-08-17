@@ -261,13 +261,14 @@ def review_one_risk(w, conn, llm, risk_text, reviewer, top_k, settings):
 
     now = dt.datetime.now()
     session = {
-        "session_id": store.next_session_id(conn, now),
+        # session_id is deliberately NOT pre-assigned: save_review() allocates it inside
+        # the transaction so it can retry on a collision with a concurrent writer
         "created_at": now,
         "reviewer": reviewer,
         "risk_input": risk_text,
         "input_type": res["resolved_as"],
         "risk_id": res["risk_id"],
-        "model": getattr(llm.s, "model", None),
+        "model": llm.model,          # the interface property, not OpenRouterClient internals
         "min_score": settings.min_score,
         "relative_drop": settings.relative_drop,
         "candidates_shown": len(res["candidates"]) + len(res["weak_candidates"]),
@@ -279,8 +280,8 @@ def review_one_risk(w, conn, llm, risk_text, reviewer, top_k, settings):
     # ---- abstention: nothing to rule on, but the event is still worth recording ----
     if res["no_good_match"]:
         if ask_yes_no("\nRecord that the library had no match for this risk?"):
-            store.save_session(conn, session)
-            w(f"Recorded {session['session_id']} - no match, no indicator accepted.\n")
+            session_id = store.save_review(conn, session, [], when=now)
+            w(f"Recorded {session_id} - no match, no indicator accepted.\n")
         return "continue"
 
     labels = label_map(res)
@@ -431,7 +432,7 @@ def review_one_risk(w, conn, llm, risk_text, reviewer, top_k, settings):
     for d in decisions:
         counts[d["decision"]] = counts.get(d["decision"], 0) + 1
     w(banner("ABOUT TO RECORD", "-"))
-    w(f"Session  : {session['session_id']}   Reviewer: {reviewer}\n")
+    w(f"Reviewer : {reviewer}   (a session id is allocated when you save)\n")
     w(f"Risk     : {risk_text[:70]}\n")
     w(f"Decisions: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) + "\n")
     for d in decisions:
@@ -442,9 +443,16 @@ def review_one_risk(w, conn, llm, risk_text, reviewer, top_k, settings):
         w("Not saved.\n")
         return "continue"
 
-    store.save_session(conn, session)
-    n = store.save_decisions(conn, session["session_id"], decisions)
-    w(f"\nSaved {session['session_id']}: {n} decision(s) recorded.\n")
+    # This connection was opened before a ~20 second model call and however long the
+    # reviewer took over six decisions, so the server may have closed it as idle. Checked
+    # HERE, at the one point where a dropped connection would lose work somebody has already
+    # done, rather than letting the insert be where they find out.
+    conn = dbmod.ensure_alive(conn)
+
+    # one transaction for the session AND its decisions: two commits could leave a session
+    # row with no judgement recorded against it
+    session_id = store.save_review(conn, session, decisions, when=now)
+    w(f"\nSaved {session_id}: {len(decisions)} decision(s) recorded.\n")
     if counts.get("accepted"):
         w(f"{counts['accepted']} indicator(s) now queued for THRESHOLD DESIGN (Stage 4).\n"
           f"No threshold has been set and nothing is active.\n")

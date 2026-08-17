@@ -63,6 +63,26 @@ ZERO_TOLERANCE_PHRASING = [
     r"\bany\b", r"\bzero\b", r"\bno tolerance\b", r"\bfirst (event|instance|occurrence)\b",
 ]
 
+# THE OWNER-VALIDATED CATALOGUE. Zero tolerance is a policy position - "this bank will not
+# accept one of these" - and a policy position should not rest on a regex finding the word
+# "critical" in a definition somebody typed. Keyword inference stays, but as the FALLBACK.
+#
+# Anything listed here is zero-tolerance because a named owner said so, and the entry records
+# who and when so a reviewer can go back to them. Inference is what covers indicators nobody
+# has ruled on yet, and it is reported as inferred so its verdict is read with the doubt it
+# deserves - it is the weaker of the two signals, not an equal one.
+#
+# Populated as owners confirm. Empty today: no owner has signed off any classification, which
+# is the truth and is better stated than papered over with entries nobody agreed to.
+#
+#   "IAM-KRI-009": {
+#       "scope": ["privileged"],
+#       "confirmed_by": "name, role",
+#       "confirmed_on": "2026-08-01",
+#       "basis": "STRM policy 4.2 - privileged access breaches are reportable on first event",
+#   },
+OWNER_VALIDATED_ZERO_TOLERANCE = {}
+
 
 def _text_of(indicator):
     return " ".join(str(indicator.get(k) or "") for k in
@@ -118,9 +138,22 @@ def detect_zero_tolerance(indicator, threshold_rules):
     travels with the verdict, and validate.py only calls dilution when a tolerant band
     covers a subject inside that scope.
 
-    Two signals must still line up: a zero-tolerance subject, and either the phrasing or
-    a parsed green band of literally zero.
+    TWO SOURCES, IN PRIORITY ORDER. An entry in OWNER_VALIDATED_ZERO_TOLERANCE is a decision
+    a named person made and it is used as-is - no regex can overturn it, and none can
+    manufacture one either. Only for indicators nobody has ruled on does this fall back to
+    INFERENCE from the wording, and the evidence string says which of the two it was, so a
+    keyword guess is never mistaken for a policy position.
+
+    For the inferred path, two signals must still line up: a zero-tolerance subject, and
+    either the phrasing or a parsed green band of literally zero.
     """
+    validated = OWNER_VALIDATED_ZERO_TOLERANCE.get(indicator.get("indicator_id"))
+    if validated:
+        evidence = (f"OWNER-CONFIRMED zero tolerance - {validated.get('basis', 'no basis '
+                    'recorded')} [confirmed by {validated.get('confirmed_by', 'unrecorded')}"
+                    f" on {validated.get('confirmed_on', 'an unrecorded date')}]")
+        return True, evidence, sorted(validated.get("scope") or [])
+
     text = _text_of(indicator)
     subjects = [m.group(0) for p in ZERO_TOLERANCE_SUBJECTS
                 for m in [re.search(p, text, flags=re.I)] if m]
@@ -140,11 +173,13 @@ def detect_zero_tolerance(indicator, threshold_rules):
             bits.append(f"phrasing: {', '.join(sorted(set(p.lower() for p in phrasing))[:3])}")
         if green_is_zero:
             bits.append("parsed green band = 0")
-        return True, " | ".join(bits), scope
+        # prefixed INFERRED so nobody reads a wording match as a signed-off policy position
+        return True, "INFERRED from wording (no owner confirmation on file) - " \
+                     + " | ".join(bits), scope
 
     missing = ("no zero-tolerance subject" if not subjects else
                "no 'any/zero/first event' phrasing and green band is not 0")
-    return False, missing, []
+    return False, f"not zero tolerance: {missing} (and no owner confirmation on file)", []
 
 
 # A condition whose label negates the zero-tolerance subject is a deliberate carve-out,

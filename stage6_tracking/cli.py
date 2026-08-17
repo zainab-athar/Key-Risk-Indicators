@@ -139,6 +139,14 @@ def cmd_record(w, conn, indicator_id=None, recorded_by="unknown", period=None):
             w("      not a number - skipped\n")
             continue
 
+        # A value its unit makes impossible is almost always a typo, and it would sit in the
+        # history distorting every mean and SD computed from it for a year. Caught here,
+        # while the person who typed it is still looking at the prompt.
+        problem = store.check_value(value, unit)
+        if problem:
+            w(f"      NOT RECORDED: {problem}\n")
+            continue
+
         period_end = period or today
         source = ask("    source of this figure (optional) > ", default=recorded_by)
         store.record_value(conn, iid, period_end, value, unit, source=source)

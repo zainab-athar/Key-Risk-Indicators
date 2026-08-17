@@ -42,6 +42,21 @@ class HealthService(BaseService):
                        else "OPENROUTER_API_KEY is not set - search will fail"),
         })
 
+        # Reported, not enforced: /health has to stay reachable by load-balancer probes, so
+        # it cannot itself require a key. Surfacing the mode here is how an operator finds
+        # out the API is open BEFORE it is exposed, rather than from the audit trail after.
+        from api.dependencies import get_authenticator
+
+        auth = get_authenticator()
+        checks.append({
+            "name": "authentication",
+            "ok": auth.enabled,
+            "detail": (f"API key required, {auth.principal_count} principal(s) configured"
+                       if auth.enabled else
+                       "API_KEYS is NOT set - the API is OPEN and decisions will be "
+                       "recorded as 'anonymous'. Acceptable for a localhost pilot only."),
+        })
+
         db_ok = False
         try:
             with self.connection() as conn:
