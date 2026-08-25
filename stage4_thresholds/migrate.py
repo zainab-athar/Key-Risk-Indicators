@@ -20,6 +20,36 @@ ADDITIONS = {
          "ENUM('daily','weekly','fortnightly','monthly','quarterly','semiannual',"
          "'annual','per_event') NULL"),
         ("next_due", "DATE NULL"),
+
+        # ---- the concept paper's MINIMUM RECOMMENDATION RECORD (NG-03) ----------------
+        # A threshold recommendation has to be complete enough to challenge, test and audit.
+        # Bands plus a chooser's name is not that: without the breach action, the escalation
+        # route and the residual-risk consequence, a committee cannot tell what happens when
+        # the threshold is breached, and without provenance it cannot tell where the figure
+        # came from. Stored ON the proposal rather than read from the indicator at display
+        # time, because the indicator's text can change afterwards and the record must show
+        # what was true when the threshold was set.
+        ("breach_action", "TEXT NULL"),
+        ("escalation_route", "TEXT NULL"),
+        ("residual_risk_consequence", "TEXT NULL"),
+        ("breach_owner", "VARCHAR(255) NULL"),
+        ("second_line_reviewer", "VARCHAR(255) NULL"),
+        ("source_provenance", "TEXT NULL"),
+        ("next_review_date", "DATE NULL"),
+        # which fields of the minimum record are still missing, named explicitly so an
+        # incomplete record is visible on its face rather than looking finished
+        ("record_gaps", "TEXT NULL"),
+    ],
+    "indicator_observation": [
+        # THE DENOMINATOR. Nearly every indicator here is a rate: "(count meeting the
+        # criterion / total in-scope population) x 100". A statistical threshold computed
+        # across periods assumes the population was comparable across them - and if the
+        # in-scope population doubled because a new business unit was onboarded, it was not.
+        # Without the denominator recorded, that break is invisible and the baseline is
+        # quietly wrong. Optional, because the source data does not carry it yet; where it
+        # IS recorded the engine checks it.
+        ("population", "DECIMAL(18,4) NULL"),
+        ("numerator", "DECIMAL(18,4) NULL"),
     ],
 }
 

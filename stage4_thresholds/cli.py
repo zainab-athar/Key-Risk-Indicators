@@ -167,6 +167,25 @@ def cmd_list(w, conn):
     return 0
 
 
+def _who(supplied, prompt):
+    """The name to record. Never raises on a closed stdin.
+
+    `input()` here used to raise a bare EOFError, so any non-interactive invocation - a
+    scripted demo, CI, or piping input - ended in a traceback wall instead of a message
+    naming the flag that fixes it.
+    """
+    if supplied:
+        return supplied
+    try:
+        return input(prompt).strip() or "unknown"
+    except (EOFError, KeyboardInterrupt):
+        sys.stdout.write(
+            "\n\nThis command records against a name, and stdin is not a terminal.\n"
+            "Pass it explicitly:  python main.py thresholds --created-by \"A. Khan\"\n"
+            "Or derive without recording anything:  python main.py thresholds --dry-run\n")
+        raise SystemExit(2)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Stage 4 - propose green/amber/red thresholds.")
     ap.add_argument("--indicator", help="derive for one indicator id")
@@ -192,8 +211,15 @@ def main():
 
     # Interactive by default: show the options WITH their numbers, let a human choose, then
     # capture the recording frequency. --auto keeps the non-interactive path for scripting.
-    if not args.auto and not args.list:
-        from core.llm import make_llm
+    # --dry-run belongs on the non-interactive path: it derives and prints, and its
+    # whole point is that nothing is recorded. Sending it into the interactive
+    # session meant the flag was silently IGNORED and a recording flow started -
+    # worse than an error, because the user asked not to write anything.
+    if not args.auto and not args.list and not args.dry_run:
+        # make_llm is already imported at module level. Re-importing it HERE made it a
+        # local for the whole function, so the later `llm = make_llm()` on the
+        # non-interactive path raised UnboundLocalError - latent until --dry-run started
+        # using that path.
         from stage4_thresholds import choose
         conn = dbmod.connect()
         try:
@@ -202,8 +228,8 @@ def main():
             except store.Stage4NotInstalled as exc:
                 w(f"\n{exc}\n")
                 return 2
-            who = args.created_by or input(
-                "Your name (recorded against each choice) > ").strip() or "unknown"
+            who = _who(args.created_by,
+                       "Your name (recorded against each choice) > ")
             w(banner("STAGE 4 - CHOOSE A THRESHOLD"))
             w("For each indicator you get every option that its data supports, WITH the "
               "actual numbers.\n"
@@ -227,8 +253,12 @@ def main():
         if args.list:
             return cmd_list(w, conn)
 
-        created_by = args.created_by or input(
-            "Your name (recorded on each proposal) > ").strip() or "unknown"
+        # A dry run records nothing, so there is nobody to attribute and no reason to ask.
+        # Asking anyway made --dry-run unusable non-interactively, which is most of what it
+        # is for: a scripted demo, or checking a derivation in CI.
+        created_by = ("dry-run (not recorded)" if args.dry_run
+                      else _who(args.created_by,
+                                "Your name (recorded on each proposal) > "))
         llm = make_llm()
 
         w(banner("STAGE 4 - THRESHOLD ENGINE"))

@@ -37,6 +37,28 @@ def _text(findings):
     return " ".join(msg for _, msg in findings)
 
 
+# A proposal now carries the concept paper's minimum recommendation record (NG-03), and the
+# validator reports on its completeness. These fixtures supply a COMPLETE record so that
+# "does this threshold pass?" tests the bands rather than re-testing the record every time -
+# `MinimumRecommendationRecord` in test_governance_rules.py covers the incomplete case.
+_COMPLETE_RECORD = {
+    "breach_action": "Remove the access and re-run the check.",
+    "escalation_route": "IAM Forum; risk committee for Red.",
+    "residual_risk_consequence": "Residual rating moves to High until cleared.",
+    "breach_owner": "IAM Operations Lead",
+    "second_line_reviewer": "Second Line Risk",
+    "source_provenance": "Adopted from the indicator's existing threshold.",
+    "next_review_date": "2027-02-24",
+}
+
+
+def _proposal(**overrides):
+    """A proposal with a complete minimum record, plus whatever the test cares about."""
+    base = dict(_COMPLETE_RECORD)
+    base.update(overrides)
+    return base
+
+
 _INDICATOR = {"unit": "Count", "threshold_basis_confirmed": 1}
 
 _SOUND_BANDS = [
@@ -47,26 +69,26 @@ _SOUND_BANDS = [
 class SoundThreshold(unittest.TestCase):
     def test_a_well_formed_statistical_threshold_passes(self):
         status, findings = check(
-            {"direction": "lower_is_better", "route": "statistical",
-             "method_code": "mean_sd_12m", "data_points_used": 12},
+            _proposal(**{"direction": "lower_is_better", "route": "statistical",
+             "method_code": "mean_sd_12m", "data_points_used": 12}),
             _SOUND_BANDS, _INDICATOR)
         self.assertEqual(status, "passed", _text(findings))
 
 
 class MissingBands(unittest.TestCase):
     def test_no_conditions_at_all_fails_immediately(self):
-        status, findings = check({"direction": "lower_is_better"}, [], _INDICATOR)
+        status, findings = check(_proposal(**{"direction": "lower_is_better"}), [], _INDICATOR)
         self.assertEqual(status, "failed")
         self.assertIn("No threshold conditions", _text(findings))
 
     def test_a_threshold_with_no_green_band_fails(self):
-        status, findings = check({"direction": "lower_is_better"},
+        status, findings = check(_proposal(**{"direction": "lower_is_better"}),
                                  [_c("red", ">", 10)], _INDICATOR)
         self.assertEqual(status, "failed")
         self.assertIn("no defined 'acceptable' state", _text(findings))
 
     def test_a_threshold_with_no_red_band_fails(self):
-        status, findings = check({"direction": "lower_is_better"},
+        status, findings = check(_proposal(**{"direction": "lower_is_better"}),
                                  [_c("green", "<=", 5)], _INDICATOR)
         self.assertEqual(status, "failed")
         self.assertIn("nothing would ever escalate", _text(findings))
@@ -76,8 +98,8 @@ class BandOrdering(unittest.TestCase):
     def test_lower_is_better_with_green_above_red_fails(self):
         # green <= 10 but red > 5: the indicator reads GREEN at 8 while 8 is already red
         status, findings = check(
-            {"direction": "lower_is_better", "route": "statistical",
-             "method_code": "mean_3m", "data_points_used": 12},
+            _proposal(**{"direction": "lower_is_better", "route": "statistical",
+             "method_code": "mean_3m", "data_points_used": 12}),
             [_c("green", "<=", 10), _c("red", ">", 5)], _INDICATOR)
         self.assertEqual(status, "failed")
         self.assertIn("Bands out of order", _text(findings))
@@ -85,8 +107,8 @@ class BandOrdering(unittest.TestCase):
 
     def test_higher_is_better_with_green_below_red_fails(self):
         status, findings = check(
-            {"direction": "higher_is_better", "route": "statistical",
-             "method_code": "mean_3m", "data_points_used": 12},
+            _proposal(**{"direction": "higher_is_better", "route": "statistical",
+             "method_code": "mean_3m", "data_points_used": 12}),
             [_c("green", ">=", 80, unit="percent"), _c("red", "<", 95, unit="percent")],
             {"unit": "Percentage", "threshold_basis_confirmed": 1})
         self.assertEqual(status, "failed")
@@ -97,8 +119,8 @@ class BandOrdering(unittest.TestCase):
         # calculator ALWAYS produces. Comparing bare edge numbers warned "the boundary is
         # ambiguous" on every well-formed threshold, which is noise on correct output.
         status, findings = check(
-            {"direction": "lower_is_better", "route": "statistical",
-             "method_code": "mean_sd_12m", "data_points_used": 12},
+            _proposal(**{"direction": "lower_is_better", "route": "statistical",
+             "method_code": "mean_sd_12m", "data_points_used": 12}),
             _SOUND_BANDS, _INDICATOR)
         self.assertEqual(status, "passed", _text(findings))
         self.assertNotIn("ambiguous", _text(findings))
@@ -107,8 +129,8 @@ class BandOrdering(unittest.TestCase):
         # green '<= 10' and amber 'between 5..10' both claim 6, 7, 8, 9 and 10: the same
         # recorded value would be reported as two different bands
         status, findings = check(
-            {"direction": "lower_is_better", "route": "statistical",
-             "method_code": "mean_3m", "data_points_used": 12},
+            _proposal(**{"direction": "lower_is_better", "route": "statistical",
+             "method_code": "mean_3m", "data_points_used": 12}),
             [_c("green", "<=", 10), _c("amber", "between", 5, 10), _c("red", ">", 10)],
             _INDICATOR)
         self.assertEqual(status, "failed", _text(findings))
@@ -118,8 +140,8 @@ class BandOrdering(unittest.TestCase):
         # the higher-is-better shape: green '>= 95' and amber 'between 90..95' share
         # exactly one value, resolved by the documented boundary convention
         status, findings = check(
-            {"direction": "higher_is_better", "route": "statistical",
-             "method_code": "mean_sd_12m", "data_points_used": 12},
+            _proposal(**{"direction": "higher_is_better", "route": "statistical",
+             "method_code": "mean_sd_12m", "data_points_used": 12}),
             [_c("green", ">=", 95, unit="percent"),
              _c("amber", "between", 90, 95, unit="percent"),
              _c("red", "<=", 90, unit="percent")],
@@ -131,8 +153,8 @@ class BandOrdering(unittest.TestCase):
         # a count condition and a percent condition are different MEASUREMENTS - comparing
         # their edges would invent a contradiction in every compound threshold
         status, findings = check(
-            {"direction": "lower_is_better", "route": "statistical",
-             "method_code": "mean_3m", "data_points_used": 12},
+            _proposal(**{"direction": "lower_is_better", "route": "statistical",
+             "method_code": "mean_3m", "data_points_used": 12}),
             [_c("green", "<=", 1, unit="count"),
              _c("green", "<=", 99, unit="percent"),
              _c("red", ">", 3, unit="count"),
@@ -143,10 +165,10 @@ class BandOrdering(unittest.TestCase):
 class ZeroToleranceDilution(unittest.TestCase):
     def test_an_amber_band_tolerating_a_scoped_subject_fails(self):
         status, findings = check(
-            {"direction": "lower_is_better", "route": "statistical",
+            _proposal(**{"direction": "lower_is_better", "route": "statistical",
              "method_code": "mean_3m", "data_points_used": 12,
              "zero_tolerance": True, "zero_tolerance_scope": ["privileged"],
-             "zero_tolerance_evidence": "subject: privileged | phrasing: any"},
+             "zero_tolerance_evidence": "subject: privileged | phrasing: any"}),
             [_c("green", "=", 0, label="privileged breaches"),
              _c("amber", "between", 1, 2, label="privileged breaches"),
              _c("red", ">", 2, label="privileged breaches")],
@@ -157,11 +179,16 @@ class ZeroToleranceDilution(unittest.TestCase):
     def test_a_carve_out_for_a_negated_population_is_allowed(self):
         # the real IAM-RAI-020 shape: zero tolerance for PRIVILEGED, tolerated band for
         # NON-privileged. This must NOT fail - the earlier boolean detector rejected it.
+        #
+        # The method is `zero_tolerance`, not an averaging one. This fixture used to say
+        # `mean_3m`, which the paper's first mandatory negative test now correctly refuses:
+        # a zero-tolerance metric may not be smoothed, whatever its scope. The carve-out
+        # being tested here is about the POPULATION a band covers, not the method.
         status, findings = check(
-            {"direction": "lower_is_better", "route": "statistical",
-             "method_code": "mean_3m", "data_points_used": 12,
+            _proposal(**{"direction": "lower_is_better", "route": "zero_tolerance",
+             "method_code": "zero_tolerance", "data_points_used": 12,
              "zero_tolerance": True, "zero_tolerance_scope": ["privileged"],
-             "zero_tolerance_evidence": "subject: privileged"},
+             "zero_tolerance_evidence": "subject: privileged"}),
             [_c("green", "=", 0, label="privileged expired accounts"),
              _c("amber", "=", 1, label="non-privileged expired accounts"),
              _c("red", ">", 1, label="non-privileged expired accounts")],
@@ -173,9 +200,9 @@ class ZeroToleranceDilution(unittest.TestCase):
         # on the binding route the numbers came from a regulation and this engine has no
         # authority to change them, so it asks for confirmation instead of failing
         status, findings = check(
-            {"direction": "lower_is_better", "route": "binding",
+            _proposal(**{"direction": "lower_is_better", "route": "binding",
              "zero_tolerance": True, "zero_tolerance_scope": ["privileged"],
-             "zero_tolerance_evidence": "subject: privileged"},
+             "zero_tolerance_evidence": "subject: privileged"}),
             [_c("green", "=", 0, label="privileged breaches"),
              _c("amber", "between", 1, 2, label="privileged breaches"),
              _c("red", ">", 2, label="privileged breaches")],
@@ -188,17 +215,17 @@ class ZeroToleranceDilution(unittest.TestCase):
         # an unlabelled tolerant band on a zero-tolerance indicator is exactly the
         # ambiguity worth flagging, so silence is not the safe default
         status, findings = check(
-            {"direction": "lower_is_better", "route": "statistical",
+            _proposal(**{"direction": "lower_is_better", "route": "statistical",
              "method_code": "mean_3m", "data_points_used": 12,
-             "zero_tolerance": True, "zero_tolerance_scope": ["fraud"]},
+             "zero_tolerance": True, "zero_tolerance_scope": ["fraud"]}),
             [_c("green", "=", 0), _c("amber", "=", 1), _c("red", ">", 1)], _INDICATOR)
         self.assertEqual(status, "failed")
         self.assertIn("DILUTION", _text(findings))
 
     def test_zero_tolerance_with_no_red_band_fails(self):
         status, findings = check(
-            {"direction": "lower_is_better", "zero_tolerance": True,
-             "zero_tolerance_scope": ["fraud"]},
+            _proposal(**{"direction": "lower_is_better", "zero_tolerance": True,
+             "zero_tolerance_scope": ["fraud"]}),
             [_c("green", "=", 0, label="fraud events")], _INDICATOR)
         self.assertEqual(status, "failed")
         self.assertIn("no red band", _text(findings))
@@ -207,8 +234,8 @@ class ZeroToleranceDilution(unittest.TestCase):
 class PercentageSanity(unittest.TestCase):
     def test_a_percentage_above_one_hundred_fails(self):
         status, findings = check(
-            {"direction": "lower_is_better", "route": "statistical",
-             "method_code": "mean_3m", "data_points_used": 12},
+            _proposal(**{"direction": "lower_is_better", "route": "statistical",
+             "method_code": "mean_3m", "data_points_used": 12}),
             [_c("green", "<=", 5, unit="percent"),
              _c("red", ">", 140, unit="percent")],
             {"unit": "Percentage", "threshold_basis_confirmed": 1})
@@ -217,8 +244,8 @@ class PercentageSanity(unittest.TestCase):
 
     def test_a_negative_percentage_fails(self):
         status, findings = check(
-            {"direction": "higher_is_better", "route": "statistical",
-             "method_code": "mean_3m", "data_points_used": 12},
+            _proposal(**{"direction": "higher_is_better", "route": "statistical",
+             "method_code": "mean_3m", "data_points_used": 12}),
             [_c("green", ">=", 90, unit="percent"),
              _c("red", "<", -5, unit="percent")],
             {"unit": "Percentage", "threshold_basis_confirmed": 1})
@@ -229,16 +256,16 @@ class PercentageSanity(unittest.TestCase):
 class DataAdequacy(unittest.TestCase):
     def test_the_statistical_route_with_no_observations_fails(self):
         status, findings = check(
-            {"direction": "lower_is_better", "route": "statistical",
-             "method_code": "mean_3m", "data_points_used": 0},
+            _proposal(**{"direction": "lower_is_better", "route": "statistical",
+             "method_code": "mean_3m", "data_points_used": 0}),
             _SOUND_BANDS, _INDICATOR)
         self.assertEqual(status, "failed")
         self.assertIn("zero observations", _text(findings))
 
     def test_thin_history_is_a_warning(self):
         status, findings = check(
-            {"direction": "lower_is_better", "route": "statistical",
-             "method_code": "mean_3m", "data_points_used": 3},
+            _proposal(**{"direction": "lower_is_better", "route": "statistical",
+             "method_code": "mean_3m", "data_points_used": 3}),
             _SOUND_BANDS, _INDICATOR)
         self.assertEqual(status, "warnings")
         self.assertIn("re-base", _text(findings))
@@ -248,8 +275,8 @@ class DataAdequacy(unittest.TestCase):
         # the computed-band rule failed every hand-entered threshold - precisely the case
         # manual entry is for.
         status, findings = check(
-            {"direction": "lower_is_better", "route": "statistical",
-             "method_code": "manual_entry", "data_points_used": 0},
+            _proposal(**{"direction": "lower_is_better", "route": "statistical",
+             "method_code": "manual_entry", "data_points_used": 0}),
             _SOUND_BANDS, _INDICATOR)
         self.assertEqual(status, "warnings", _text(findings))
         self.assertNotIn(FAIL, _severities(findings))
@@ -259,8 +286,8 @@ class DataAdequacy(unittest.TestCase):
 class HumanInterpretation(unittest.TestCase):
     def test_qualitative_conditions_are_reported_not_dropped(self):
         status, findings = check(
-            {"direction": "lower_is_better", "route": "statistical",
-             "method_code": "mean_3m", "data_points_used": 12},
+            _proposal(**{"direction": "lower_is_better", "route": "statistical",
+             "method_code": "mean_3m", "data_points_used": 12}),
             _SOUND_BANDS + [_c("red", label="any privileged access", human=1)],
             _INDICATOR)
         self.assertEqual(status, "warnings")
@@ -268,7 +295,7 @@ class HumanInterpretation(unittest.TestCase):
 
     def test_an_unconfirmed_mandate_is_flagged_on_the_binding_route(self):
         status, findings = check(
-            {"direction": "lower_is_better", "route": "binding"},
+            _proposal(**{"direction": "lower_is_better", "route": "binding"}),
             _SOUND_BANDS, {"unit": "Count", "threshold_basis_confirmed": 0})
         self.assertEqual(status, "warnings")
         self.assertIn("nobody has confirmed", _text(findings))
@@ -278,8 +305,8 @@ class FindingsAreComplete(unittest.TestCase):
     def test_every_problem_is_reported_not_just_the_first(self):
         # stopping at the first failure would hide the rest from whoever has to fix them
         status, findings = check(
-            {"direction": "lower_is_better", "route": "statistical",
-             "method_code": "mean_3m", "data_points_used": 0},
+            _proposal(**{"direction": "lower_is_better", "route": "statistical",
+             "method_code": "mean_3m", "data_points_used": 0}),
             [_c("green", "<=", 200, unit="percent"),
              _c("red", ">", 5, unit="percent")],
             {"unit": "Percentage", "threshold_basis_confirmed": 1})

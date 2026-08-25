@@ -70,7 +70,8 @@ scripting, for capturing output, and for jumping straight to one tool.
 | `python main.py dedupe` | scan the library for near-duplicates | writes a CSV | AI, ~1 min |
 | `python main.py status` | stage and task progress from `steps.json` | no | free |
 | `python main.py doctor` | health check — run this first if anything misbehaves | no | free |
-| `python main.py test` | the automated suite | no | free |
+| `python main.py test` | the automated suite - 234 offline assertions | no | free |
+| `python main.py campaign` | the **full test campaign** - 109 checks across 13 perspectives against the real deployment: CLI, live database, HTTP server, model provider | writes result files | minutes; makes model calls |
 | `python main.py setup` | create/repair the review + threshold tables (additive) | schema only | free |
 | `python main.py init-db` | **first run** — build everything from the workbook | rebuilds Stage 0 | free |
 | `python main.py overview` | the 10-sheet implementation workbook | writes `.xlsx` | free |
@@ -152,6 +153,11 @@ downgrade to the weaker check.
 ```powershell
 python main.py test                             # 234 assertions, ~0.05s
 python main.py test -v                          # name each test as it runs
+
+python main.py campaign                         # the FULL campaign: 109 checks, 13 perspectives
+python main.py campaign --no-ai                 # skip the model-backed checks
+python main.py campaign --no-api                # skip the checks that start a server
+python -m reports.test_report                   # regenerate TEST_RESULTS.md + TEST_SUMMARY.md
 python main.py status                           # per-stage counts
 python main.py status -v                        # every task
 ```
@@ -539,6 +545,21 @@ python main.py doctor              # all [OK]; the API_KEYS [WARN] is expected u
 python -m stage0_data.verify       # must exit 0
 python main.py pdfs                # refresh the PDFs if any Docs/*.md changed
 ```
+Before a release, or after any change touching more than one stage, run the full campaign as
+well - it exercises what the unit suite deliberately cannot:
+
+```powershell
+python main.py campaign            # 109 checks: CLI, database, HTTP, model provider
+python -m reports.test_report      # regenerate the two report documents
+python main.py pdfs                # render them as PDFs
+```
+
+`test` and `campaign` answer different questions and neither substitutes for the other.
+`test` is 234 offline assertions over the decision rules and runs in a moment, so it gates
+every push. `campaign` starts a server, calls the provider and queries the live database, so
+it takes minutes and can be blocked by things outside the code - which is exactly why it is
+the one that catches a rejected credential, a stale schema or a missing dependency.
+
 
 A failing test is a real regression — the suite is offline and deterministic, so there are
 no flakes to shrug at.
@@ -576,6 +597,8 @@ no flakes to shrug at.
 | `API.md` | every endpoint with request/response shapes and status codes |
 | `IMPLEMENTATION.md` | architecture, the pipeline, every table and column, diagrams |
 | `CODE_REVIEW_RESPONSE.md` | the code-review response and the defects the test suite exposed |
+| `TEST_SUMMARY.md` | the test result for a business reader - two pages |
+| `TEST_RESULTS.md` | the full test record - every check, every field |
 
 All are in `Docs/`, with PDFs in `Docs/pdf/` — rebuild with `python main.py pdfs`.
 

@@ -136,6 +136,7 @@ Useful for scripting, capturing output, or jumping straight to one tool.
 | Command | Does | Cost |
 |---|---|---|
 | `python main.py test` `-v` | the automated suite — 234 assertions over the deterministic core. **Run before every push** | instant, offline, free |
+| `python main.py campaign` `--no-ai` `--no-api` | the **full campaign** — 109 checks across 13 perspectives against the real deployment (CLI, database, HTTP, model provider). **Run before a release** | minutes; makes model calls |
 | `python main.py doctor` | health check — run this first if anything misbehaves | instant |
 | `python main.py init-db` | **first run** — build the whole database from the workbook | ~10s |
 | `python main.py setup` | create/repair the review + threshold tables only (additive) | instant |

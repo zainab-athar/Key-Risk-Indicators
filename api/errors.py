@@ -99,6 +99,32 @@ async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
                         headers={"x-request-id": request_id, **exc.headers})
 
 
+async def llm_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    """The model provider failed. That is a 503, not a 500.
+
+    The distinction is not pedantry - it decides where the person debugging it looks. An
+    expired or unpaid API key raised straight through as an "unexpected error" sends them
+    into the application code; a 503 naming the provider sends them to the provider account,
+    which is where the problem actually is. The provider's own message is NOT forwarded: it
+    can contain account identifiers, and the client can do nothing with it either way.
+    """
+    request_id = _request_id(request)
+    _log.error("%s %s -> model provider unavailable: %s [request_id=%s]",
+               request.method, request.url.path, exc, request_id)
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"error": {
+            "code": "model_provider_unavailable",
+            "message": ("The AI provider did not answer. It may be unreachable, rate "
+                        "limited, or the configured API key may be rejected - check the "
+                        "server log and 'python main.py doctor'. Nothing was recorded."),
+            "details": None,
+            "request_id": request_id,
+        }},
+        headers={"x-request-id": request_id, "Retry-After": "30"},
+    )
+
+
 async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
     """Last resort. Nothing about `exc` reaches the client except the correlation id."""
     request_id = _request_id(request)

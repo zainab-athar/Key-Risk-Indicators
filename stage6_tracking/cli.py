@@ -153,10 +153,39 @@ def cmd_record(w, conn, indicator_id=None, recorded_by="unknown", period=None):
 
         band, why = evaluate.evaluate(p["conditions"], value, unit=unit)
         w(f"      recorded. Evaluates to {RAG.get(band, band)} - {why}\n")
-        if band in ("amber", "red"):
-            w("      NOTE: this is for information only. Breach notification and "
-              "escalation are not built (rest of Stage 6), and nothing is signed off "
-              "(Stage 5).\n")
+
+        # THREE CONSECUTIVE AMBERS CONVERT TO RED. A single period's band answers the wrong
+        # question: an indicator sitting at amber period after period is not "within
+        # tolerance", it is a control that has stopped working and is being tolerated
+        # because no one reading ever crossed the line.
+        history = store.history(conn, iid, limit=12)
+        bands = [evaluate.evaluate(p["conditions"], float(h["value"]),
+                                   unit=h.get("unit") or unit)[0] for h in history]
+        escalated, run, note = evaluate.escalate_persistent_amber(bands)
+        if escalated:
+            w(f"      {RAG.get('red', 'RED')} BY PERSISTENCE - {note}\n")
+        elif run:
+            w(f"      ({note})\n")
+
+        if band == "red" or escalated:
+            # The system does not route a breach anywhere. So at the moment a breach is
+            # recorded, the human path is printed from the threshold's own record - naming
+            # it here is what makes it assignable rather than merely absent.
+            w("\n      THIS IS A BREACH. Nothing is sent automatically - acting on it is a\n"
+              "      human responsibility today. The path recorded on this threshold:\n")
+            for label, key in (("breach action ", "breach_action"),
+                               ("escalate to   ", "escalation_route"),
+                               ("accountable   ", "breach_owner"),
+                               ("residual risk ", "residual_risk_consequence")):
+                value_text = p.get(key)
+                if value_text:
+                    w(f"        {label}: {str(value_text)[:110]}\n")
+                else:
+                    w(f"        {label}: NOT RECORDED - required by the minimum record; "
+                      f"assign it before relying on this threshold\n")
+        elif band == "amber":
+            w("      NOTE: informational. Breach notification and escalation are not built "
+              "(rest of Stage 6), and nothing is signed off (Stage 5).\n")
 
         if p.get("record_frequency") and FREQ_DAYS.get(p["record_frequency"]):
             nxt = next_due_date(p["record_frequency"], period_end)

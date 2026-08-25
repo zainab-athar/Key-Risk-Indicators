@@ -12,7 +12,8 @@ to change - and whoever read that suggestion would be anchored by it.
 Nothing here activates a threshold. Everything produced is a PROPOSAL for Stage 5.
 """
 from core import db as dbmod
-from stage4_thresholds import binding, calculator, methods, recommend, validate
+from stage4_thresholds import (binding, calculator, methods, recommend, record,
+                              validate)
 
 
 def propose_for_indicator(conn, indicator_id, risk_id=None, source_session_id=None,
@@ -51,6 +52,15 @@ def propose_for_indicator(conn, indicator_id, risk_id=None, source_session_id=No
     proposal["zero_tolerance"] = 1 if is_zero_tol else 0
     proposal["zero_tolerance_evidence"] = zt_evidence if is_zero_tol else None
     proposal["zero_tolerance_scope"] = zt_scope           # not persisted; validation only
+
+    # A NOMINATION nobody has ruled on. Only an owner-confirmed entry takes the
+    # zero-tolerance route, so this indicator continues on its normal route - but the open
+    # question travels WITH the proposal rather than being dropped, because "we thought this
+    # might be zero tolerance and never decided" is exactly what has to reach a reviewer.
+    proposal["zero_tolerance_candidate"] = (
+        1 if (not is_zero_tol and binding.zero_tolerance_candidate(zt_evidence)) else 0)
+    if proposal["zero_tolerance_candidate"]:
+        proposal["zero_tolerance_evidence"] = zt_evidence
 
     # ---- 4.1 binding rules -------------------------------------------------
     binding_source, binding_note = binding.detect_binding(indicator)
@@ -151,15 +161,42 @@ def propose_for_indicator(conn, indicator_id, risk_id=None, source_session_id=No
 
         unit = "percent" if (indicator.get("unit") or "").lower() == "percentage" else "count"
         try:
+            # A MATERIAL DENOMINATOR CHANGE BLOCKS THE RECOMMENDATION, before any
+            # arithmetic runs. A rate computed across a period where the in-scope population
+            # moved attributes a change in the denominator to a change in the risk - and the
+            # resulting threshold looks derived from a year of evidence while resting on two
+            # incomparable halves. Refused rather than rebased: choosing which periods are
+            # comparable is a judgement, and guessing it manufactures a plausible wrong
+            # baseline.
+            calculator.check_denominator(observations)
+
             conditions, trace = calculator.calculate(
                 method_code, observations, direction, unit=unit,
                 metric_label=indicator.get("name"))
+
+            # Where the population is not recorded at all, the check above cannot fire.
+            # Say so on the record instead of letting silence read as a clean result.
+            known, total, note = calculator.denominator_confidence(observations)
+            if known < total:
+                trace += "\n  denominator: " + note
             proposal["data_points_used"] = len(observations)
             proposal["data_window"] = _window(observations)
             proposal["calc_trace"] = (
                 (trace + "\n  NOTE: computed from a SUPPLIED series, not from recorded "
                          "observations. Illustrative only - not recorded as a proposal.")
                 if supplied else trace)
+        except calculator.DenominatorChanged as exc:
+            proposal.update({
+                "route": "blocked",
+                "calc_trace": None,
+                "data_points_used": len(observations),
+                "blocked_reason": (
+                    f"MATERIAL DENOMINATOR CHANGE - no threshold computed. {exc} "
+                    f"This is a mandatory block: the series is not comparable end to end, so "
+                    f"any statistic derived from it would be measuring the population change "
+                    f"as if it were a change in risk."),
+            })
+            conditions = []
         except calculator.InsufficientData as exc:
             proposal.update({
                 "route": "blocked",
@@ -174,11 +211,30 @@ def propose_for_indicator(conn, indicator_id, risk_id=None, source_session_id=No
             })
             conditions = []
 
+    # ---- the minimum recommendation record (NG-03) --------------------------
+    # Filled BEFORE validation, so the validator can report on the record's completeness
+    # rather than only on the bands. conditions are attached first because provenance for
+    # the binding route cites the parsed rule ids it carried across.
+    proposal["conditions"] = conditions
+    record.populate(proposal, indicator)
+
     # ---- 4.5 validation ----------------------------------------------------
     if conditions:
         status, findings = validate.check(proposal, conditions, indicator)
     elif proposal["route"] == "blocked":
         status, findings = "failed", [(validate.INFO, proposal["blocked_reason"])]
+        # An open classification question survives a block. "No threshold was produced AND
+        # nobody has ruled on whether this is zero-tolerance" is two facts a reviewer needs,
+        # and dropping the second because the first happened would hide it exactly when
+        # somebody is looking at this indicator.
+        if proposal.get("zero_tolerance_candidate"):
+            findings.append((validate.WARN,
+                "ZERO-TOLERANCE CLASSIFICATION UNRESOLVED: nominated as possibly "
+                "zero-tolerance, but no owner has confirmed it. If it IS zero tolerance, one "
+                "confirmed event must be Red and no amber band is permissible. Evidence: "
+                + str(proposal.get("zero_tolerance_evidence") or "not recorded")))
+        if proposal.get("record_gaps"):
+            findings.append((validate.WARN, proposal["record_gaps"]))
     else:
         status, findings = "failed", [(validate.FAIL, "No conditions produced.")]
 

@@ -92,23 +92,37 @@ class DetectBinding(unittest.TestCase):
 
 
 class DetectZeroTolerance(unittest.TestCase):
-    def test_a_confirmed_fraud_indicator_is_zero_tolerance(self):
+    def test_a_confirmed_fraud_indicator_is_NOMINATED_not_confirmed(self):
+        """Inference nominates; only an owner confirms.
+
+        The concept paper makes the authoritative zero-tolerance catalogue a management
+        decision required before production, so a keyword match is a nomination FOR that
+        catalogue - never a substitute for it. Treating a text match as a policy position
+        classified 55 of 80 indicators as zero-tolerance.
+        """
         is_zt, evidence, scope = binding.detect_zero_tolerance(
             {"name": "Confirmed fraud events",
              "threshold_raw": "Green: 0 events | Red: any confirmed fraud"},
             [_rule("green", low=0)])
-        self.assertTrue(is_zt)
-        self.assertIn("fraud", scope)
+        self.assertFalse(is_zt, "a keyword match must not apply a policy nobody signed")
+        self.assertTrue(binding.zero_tolerance_candidate(evidence))
         self.assertIn("subject:", evidence)
 
-    def test_the_scope_is_returned_not_just_a_boolean(self):
-        # scope is what lets the validator allow a legitimate carve-out for a different
-        # population instead of demanding the whole threshold be zero
+    def test_the_scope_reaches_the_bands_it_has_to_police(self):
+        """Scope comes from the GREEN band's own label where there is one.
+
+        It used to come only from prose keywords, so the scope said 'fraud' while the bands
+        counted 'high-risk movers' - and the dilution guard, which compares the two, could
+        never fire. That is how a threshold tolerating one confirmed event passed validation.
+        """
         _, _, scope = binding.detect_zero_tolerance(
             {"name": "Privileged expired accounts",
              "threshold_raw": "Green: 0 privileged | Amber: 1 non-privileged"},
-            [_rule("green", low=0)])
-        self.assertIn("privileged", scope)
+            [_rule("green", low=0, label="privileged expired accounts")])
+        self.assertIn("privileged expired accounts", scope)
+        # and it must match the amber band for the same population
+        self.assertTrue(binding.condition_in_zero_tolerance_scope(
+            {"metric_label": "privileged expired account"}, scope))
 
     def test_a_subject_with_no_phrasing_and_a_nonzero_green_is_not_zero_tolerance(self):
         is_zt, reason, scope = binding.detect_zero_tolerance(
@@ -116,7 +130,7 @@ class DetectZeroTolerance(unittest.TestCase):
              "definition": "Critical vulnerabilities open beyond the window."},
             [_rule("green", low=5)])
         self.assertFalse(is_zt)
-        self.assertIn("green band is not 0", reason)
+        self.assertIn("no green band at 0", reason)
         self.assertEqual(scope, [])
 
     def test_phrasing_alone_without_a_subject_is_not_enough(self):
@@ -128,10 +142,12 @@ class DetectZeroTolerance(unittest.TestCase):
         self.assertIn("no zero-tolerance subject", reason)
 
     def test_a_green_band_of_zero_can_stand_in_for_the_phrasing(self):
+        """Still only enough to NOMINATE - see the test above."""
         is_zt, evidence, _ = binding.detect_zero_tolerance(
             {"name": "Privileged session gaps", "definition": "Privileged sessions."},
             [_rule("green", low=0)])
-        self.assertTrue(is_zt)
+        self.assertFalse(is_zt)
+        self.assertTrue(binding.zero_tolerance_candidate(evidence))
         self.assertIn("parsed green band = 0", evidence)
 
 
@@ -166,13 +182,14 @@ class OwnerValidatedZeroTolerance(unittest.TestCase):
         self.assertIn("A. Khan", evidence, "who decided must be answerable")
         self.assertIn("2026-08-01", evidence)
 
-    def test_an_inferred_verdict_says_that_it_was_inferred(self):
-        _, evidence, _ = binding.detect_zero_tolerance(
+    def test_an_inferred_verdict_says_it_is_only_a_candidate(self):
+        is_zt, evidence, _ = binding.detect_zero_tolerance(
             {"indicator_id": "IAM-KRI-099", "name": "Confirmed fraud events",
              "threshold_raw": "Green: 0 | Red: any confirmed fraud"},
             [_rule("green", low=0)])
-        self.assertIn("INFERRED", evidence)
-        self.assertIn("no owner confirmation", evidence)
+        self.assertFalse(is_zt)
+        self.assertIn("NOT CONFIRMED", evidence)
+        self.assertIn("owner must add it", evidence.lower())
 
     def test_a_negative_verdict_also_records_that_nobody_ruled_on_it(self):
         _, evidence, _ = binding.detect_zero_tolerance(

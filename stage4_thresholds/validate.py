@@ -22,6 +22,10 @@ FAIL, WARN, INFO = "FAIL", "WARN", "INFO"
 
 BAND_ORDER = {"green": 0, "amber": 1, "red": 2}
 
+# Methods that smooth a series. None of these may be applied to a zero-tolerance metric,
+# because smoothing is precisely how a confirmed event gets averaged out of existence.
+AVERAGING_METHODS = frozenset({"mean_3m", "mean_sd_12m", "percentile_12m", "best_observed"})
+
 
 def _numeric(conditions):
     """Conditions that can actually be compared. Qualitative ones are checked separately."""
@@ -70,6 +74,38 @@ def check(proposal, conditions, indicator):
     # route the numbers came from a regulation, an SLA or the Board and we have no
     # authority to change them, so a graduated band there is reported for confirmation,
     # not failed. Dilution is a FAIL only where THIS engine constructed the bands.
+    # ---- 2a. an unresolved zero-tolerance nomination ----------------------
+    # The concept paper makes the authoritative zero-tolerance catalogue a management
+    # decision required BEFORE production, so an indicator the detector nominated but
+    # nobody has ruled on cannot quietly proceed as though the question were settled. It is
+    # a WARN, not a FAIL: the threshold on the normal route may well be right, but a
+    # reviewer must see that a classification decision is outstanding before signing it.
+    if proposal.get("zero_tolerance_candidate") and not zero_tol:
+        findings.append((WARN,
+            "ZERO-TOLERANCE CLASSIFICATION UNRESOLVED: this indicator was nominated as "
+            "possibly zero-tolerance but no owner has confirmed it, so the normal route was "
+            "used. If it IS zero tolerance, one confirmed event must be Red and any amber "
+            "band here is dilution. An owner must rule and the decision be recorded in the "
+            "zero-tolerance catalogue. Evidence: "
+            + str(proposal.get("zero_tolerance_evidence") or "not recorded")))
+
+    # ---- 2b. averaging a zero-tolerance metric ----------------------------
+    # The paper's first mandatory negative test. A zero-tolerance metric offered a moving
+    # average must be REJECTED: averaging is how "three confirmed breaches this quarter, but
+    # the twelve-month mean is 0.4, so we are amber" happens. The engine routes zero
+    # tolerance before the model is ever asked, so this should be unreachable - which is
+    # exactly why it is asserted rather than assumed. A guard that only holds because of the
+    # order of two branches is one refactor away from not holding.
+    if zero_tol:
+        method = (proposal.get("method_code") or "").lower()
+        if method in AVERAGING_METHODS:
+            findings.append((FAIL,
+                f"AVERAGING A ZERO-TOLERANCE METRIC: method '{method}' smooths the series, "
+                f"but one confirmed event on this indicator must be Red on its own. An "
+                f"average lets confirmed breaches cancel against clean periods, which is "
+                f"the failure the zero-tolerance rule exists to prevent. Use the "
+                f"zero-tolerance bands (Green = 0, Red on the first event)."))
+
     if zero_tol:
         authored_here = proposal.get("route") != "binding"
         severity = FAIL if authored_here else WARN
@@ -224,6 +260,28 @@ def check(proposal, conditions, indicator):
             "Adopted as a binding threshold, but threshold_basis is an AI-suggested "
             "placeholder that nobody has confirmed (Stage 0 finding 6.5). Verify the mandate "
             "with the indicator owner before Stage 5 sign-off."))
+
+    # ---- 9. the minimum recommendation record (NG-03) ---------------------
+    # A threshold has to be complete enough to challenge, test and audit. Reported rather
+    # than failed: two of the seven fields do not exist anywhere in the source workbook, so
+    # failing on them would block every threshold in the library rather than improve any
+    # record. The gap is named field by field so it can be closed, and it travels on the
+    # proposal in `record_gaps` as well as appearing here.
+    from stage4_thresholds import record as record_mod
+
+    missing = record_mod.missing_fields(proposal)
+    if missing:
+        findings.append((WARN,
+            "MINIMUM RECORD INCOMPLETE (NG-03): a threshold recommendation must be complete "
+            "enough to challenge, test and audit. Still missing - "
+            + "; ".join(label for _, label, _ in missing)
+            + ". Until these are supplied this is a partial recommendation, not an "
+              "auditable record."))
+    else:
+        findings.append((INFO,
+            "Minimum recommendation record (NG-03) is complete: breach action, escalation "
+            "route, residual-risk consequence, breach owner, second-line reviewer, "
+            "provenance and next review date are all recorded."))
 
     if any(sev == FAIL for sev, _ in findings):
         return "failed", findings

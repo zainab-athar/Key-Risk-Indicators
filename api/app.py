@@ -15,8 +15,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 
 from api.dependencies import get_settings
-from api.errors import ApiError, api_error_handler, unhandled_error_handler
+from api.errors import (ApiError, api_error_handler, llm_error_handler,
+                        unhandled_error_handler)
 from api.routers import indicators, system, workflow
+from core.llm import LLMError
 
 _DESCRIPTION = """
 An assistant for a bank's Security & Technology Risk Management team.
@@ -68,6 +70,14 @@ def create_app() -> FastAPI:
     # ApiError subclasses map to their own status; anything else becomes a 500 whose
     # detail is logged, never returned
     app.add_exception_handler(ApiError, api_error_handler)
+
+    # A model provider that is down, unpaid or rejecting our key is NOT an internal error -
+    # it is an upstream dependency being unavailable, and the caller can act on that (wait
+    # and retry, or tell someone the key needs attention). Unmapped, an expired credential
+    # surfaced as an opaque 500 "An unexpected error occurred", which sends whoever is
+    # debugging it into the application instead of to the provider account.
+    app.add_exception_handler(LLMError, llm_error_handler)
+
     app.add_exception_handler(Exception, unhandled_error_handler)
 
     app.include_router(system.router, prefix="/api")

@@ -103,3 +103,72 @@ def _fmt(v):
         return "-"
     f = float(v)
     return str(int(f)) if f == int(f) else f"{f:g}"
+
+
+# =====================================================================================
+# Persistent amber escalation
+# =====================================================================================
+# The concept paper's second mandatory rule: three consecutive Amber periods convert to
+# Red. The reason is that a single period's band answers the wrong question. An indicator
+# sitting at amber quarter after quarter is not "within tolerance" - it is a control that
+# has stopped working and is being tolerated because no single reading ever crossed the
+# line. Escalating on persistence is what turns a dashboard into a control.
+#
+# This does NOT rewrite the recorded band for a period. The stored evaluation of each
+# period stays exactly what the value and the threshold said at the time - rewriting
+# history would destroy the audit trail. The escalation is a SEPARATE verdict computed
+# across periods, reported alongside the latest band.
+CONSECUTIVE_AMBER_LIMIT = 3
+
+
+def escalate_persistent_amber(bands, limit=CONSECUTIVE_AMBER_LIMIT):
+    """Given recorded bands OLDEST FIRST, decide whether persistence forces Red.
+
+    Returns (escalated, run_length, explanation). `escalated` is True only when the most
+    recent `limit` periods are all amber - a run that ended two periods ago is history, not
+    a live breach, and reporting it as one would be crying wolf.
+    """
+    clean = [str(b or "").lower() for b in (bands or [])]
+    run = 0
+    for band in reversed(clean):
+        if band == "amber":
+            run += 1
+        else:
+            break
+    if run >= limit:
+        return True, run, (
+            f"ESCALATED TO RED BY PERSISTENCE: the last {run} consecutive periods were all "
+            f"amber. No single period breached, which is precisely the problem - a control "
+            f"that sits in amber indefinitely has stopped working and is being tolerated. "
+            f"The paper's rule is that {limit} consecutive ambers convert to Red.")
+    if run:
+        return False, run, (
+            f"{run} consecutive amber period(s); {limit} would escalate to Red.")
+    return False, 0, "No current run of amber periods."
+
+
+def evaluate_history(conditions, observations, unit=None, limit=CONSECUTIVE_AMBER_LIMIT):
+    """Evaluate a whole series and apply the persistence rule.
+
+    `observations` oldest first, each a dict with `value` and optionally `unit`.
+    Returns a dict carrying the per-period bands, the latest band, and the effective band
+    after persistence is taken into account - keeping the two apart so a report can show
+    both "this period was amber" and "but it has been amber three times running".
+    """
+    periods = []
+    for obs in observations or []:
+        value = obs.get("value")
+        band, why = evaluate(conditions, value, unit=obs.get("unit") or unit)
+        periods.append({"period_end": obs.get("period_end"), "value": value,
+                        "band": band, "why": why})
+
+    latest = periods[-1]["band"] if periods else "UNKNOWN"
+    escalated, run, note = escalate_persistent_amber([p["band"] for p in periods], limit)
+    return {
+        "periods": periods,
+        "latest_band": latest,
+        "amber_run": run,
+        "escalated": escalated,
+        "effective_band": "red" if escalated else latest,
+        "escalation_note": note,
+    }

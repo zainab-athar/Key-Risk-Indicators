@@ -85,9 +85,31 @@ OWNER_VALIDATED_ZERO_TOLERANCE = {}
 
 
 def _text_of(indicator):
+    """Everything written about the indicator. For BINDING detection only."""
     return " ".join(str(indicator.get(k) or "") for k in
                     ("name", "definition", "threshold_raw", "trigger_action",
                      "escalation_route", "example_risk_scenario"))
+
+
+# Fields that say what the indicator MEASURES. Deliberately narrower than _text_of.
+_MEASURES_FIELDS = ("name", "definition", "formula", "threshold_raw")
+
+
+def _measured_text(indicator):
+    """What the indicator counts - the only sound basis for a zero-tolerance subject.
+
+    THIS EXCLUDES `example_risk_scenario`, `trigger_action` and `escalation_route`, and that
+    exclusion is the whole point. Those fields describe a HYPOTHETICAL consequence and where
+    a breach gets escalated afterwards - not what is being measured. 76 of the 80 indicators
+    mention fraud, privileged access or something critical somewhere in their illustrative
+    scenario, and escalation routes routinely name the fraud or regulatory team. Scanning
+    them classified 55 of 80 indicators as zero-tolerance, which is plainly wrong: the
+    concept paper's zero-tolerance categories are narrow and deliberate.
+
+    An indicator that MEASURES confirmed fraud says so in its name, definition, formula or
+    threshold text. One that merely escalates to the fraud team does not.
+    """
+    return " ".join(str(indicator.get(k) or "") for k in _MEASURES_FIELDS)
 
 
 def detect_binding(indicator):
@@ -154,32 +176,54 @@ def detect_zero_tolerance(indicator, threshold_rules):
                     f" on {validated.get('confirmed_on', 'an unrecorded date')}]")
         return True, evidence, sorted(validated.get("scope") or [])
 
-    text = _text_of(indicator)
+    # INFERENCE. Read only what the indicator MEASURES - see _measured_text.
+    text = _measured_text(indicator)
     subjects = [m.group(0) for p in ZERO_TOLERANCE_SUBJECTS
                 for m in [re.search(p, text, flags=re.I)] if m]
     phrasing = [m.group(0) for p in ZERO_TOLERANCE_PHRASING
                 for m in [re.search(p, text, flags=re.I)] if m]
 
-    green_is_zero = any(
-        r.get("band") == "green" and r.get("value_low") is not None
-        and float(r["value_low"]) == 0.0
-        for r in (threshold_rules or [])
-    )
+    zero_greens = [r for r in (threshold_rules or [])
+                   if r.get("band") == "green" and r.get("value_low") is not None
+                   and float(r["value_low"]) == 0.0]
 
-    scope = sorted({s.lower() for s in subjects})
-    if subjects and (phrasing or green_is_zero):
-        bits = [f"subject: {', '.join(scope[:4])}"]
+    # The scope must be able to reach the BANDS, or the dilution guard downstream is inert.
+    # A green condition sitting at exactly zero names the subject the bank is not tolerating,
+    # in the same words the amber band will use - so those labels are the scope. Keyword
+    # subjects from the prose are kept as supporting evidence only.
+    band_scope = sorted({(r.get("metric_label") or "").strip().lower()
+                         for r in zero_greens if (r.get("metric_label") or "").strip()})
+    keyword_scope = sorted({s.lower() for s in subjects})
+    scope = band_scope or keyword_scope
+
+    if subjects and (phrasing or zero_greens):
+        bits = ["subject: %s" % ", ".join(keyword_scope[:4])]
         if phrasing:
             bits.append(f"phrasing: {', '.join(sorted(set(p.lower() for p in phrasing))[:3])}")
-        if green_is_zero:
-            bits.append("parsed green band = 0")
-        # prefixed INFERRED so nobody reads a wording match as a signed-off policy position
-        return True, "INFERRED from wording (no owner confirmation on file) - " \
-                     + " | ".join(bits), scope
+        if zero_greens:
+            bits.append("parsed green band = 0 for: %s" % ", ".join(band_scope[:3]))
+        # CANDIDATE, not confirmed. The concept paper makes the authoritative zero-tolerance
+        # catalogue a management decision required before production, so a keyword match is
+        # a nomination for that catalogue - never a substitute for it. Returning False here
+        # keeps the indicator on its normal route; engine.py raises the classification
+        # question on the proposal instead of quietly applying a policy nobody signed.
+        return False, ("CANDIDATE for zero tolerance, NOT CONFIRMED - " + " | ".join(bits)
+                       + ". An owner must add it to OWNER_VALIDATED_ZERO_TOLERANCE before "
+                         "the zero-tolerance route may be used."), scope
 
-    missing = ("no zero-tolerance subject" if not subjects else
-               "no 'any/zero/first event' phrasing and green band is not 0")
+    missing = ("no zero-tolerance subject in what the indicator measures"
+               if not subjects else
+               "no 'any/zero/first event' phrasing and no green band at 0")
     return False, f"not zero tolerance: {missing} (and no owner confirmation on file)", []
+
+
+def zero_tolerance_candidate(evidence):
+    """True when the detector nominated this indicator but no owner has confirmed it.
+
+    Distinguished from a flat 'not zero tolerance' so the proposal can carry the open
+    question rather than losing it.
+    """
+    return str(evidence or "").startswith("CANDIDATE for zero tolerance")
 
 
 # A condition whose label negates the zero-tolerance subject is a deliberate carve-out,
@@ -203,7 +247,40 @@ def condition_in_zero_tolerance_scope(condition, scope):
         return True
     if NEGATION_RE.search(label):
         return False
-    return any(subject in label.lower() for subject in scope)
+
+    low = label.lower()
+    for subject in scope:
+        subject = (subject or "").strip().lower()
+        if not subject:
+            continue
+        # Substring either way. The scope now carries the GREEN band's own label, and the
+        # amber band for the same population is usually the singular of it - "high-risk
+        # movers" green against "high-risk mover" amber. Matching only one direction missed
+        # exactly that case, which is how a threshold tolerating one confirmed event passed
+        # validation and became the headline result.
+        if subject in low or low in subject:
+            return True
+        if _same_subject(subject, low):
+            return True
+    return False
+
+
+def _same_subject(a, b):
+    """Do two band labels describe the same population, allowing for plural/wording drift?
+
+    Compared on their significant words rather than as strings, because the parsed labels
+    for one metric are rarely identical across bands. Deliberately strict: it requires a
+    clear majority of shared words, so "high-risk movers" matches "high-risk mover" but not
+    "standard movers".
+    """
+    stop = {"the", "of", "and", "or", "a", "an", "with", "without", "in", "to", "per",
+            "total", "all", "any"}
+    wa = {w.rstrip("s") for w in re.findall(r"[a-z][a-z0-9-]+", a) if w not in stop}
+    wb = {w.rstrip("s") for w in re.findall(r"[a-z][a-z0-9-]+", b) if w not in stop}
+    if not wa or not wb:
+        return False
+    shared = wa & wb
+    return len(shared) >= max(1, min(len(wa), len(wb)) * 0.6)
 
 
 def adopt_binding_conditions(threshold_rules):
@@ -301,13 +378,49 @@ def infer_direction(indicator, threshold_rules=None):
                 return methods.LOWER_IS_BETTER
 
     # --- fallback: wording ---
-    text = f"{indicator.get('name') or ''} {indicator.get('formula') or ''}".lower()
-    higher_better = ["pass rate", "completion rate", "coverage of", "% complete",
-                     "success rate", "compliance rate", "on time", "adherence",
-                     "completeness", "% of critical"]
-    lower_better = ["gap", "overdue", "breach", "failure", "backlog", "orphan",
-                    "exception", "drift", "unassigned", "missing", "not ", "without",
-                    "past expiry", "aging", "reopened", "false positive"]
-    if any(k in text for k in higher_better) and not any(k in text for k in lower_better):
+    return direction_from_wording(indicator)
+
+
+# The wording signals, named so the data-quality check can reuse exactly the same rule the
+# engine uses. Two copies of this list would drift and the conflict report would then
+# disagree with the thresholds it is reporting on.
+HIGHER_IS_BETTER_WORDS = ["pass rate", "completion rate", "coverage of", "% complete",
+                          "success rate", "compliance rate", "on time", "adherence",
+                          "completeness", "% of critical", "complete"]
+LOWER_IS_BETTER_WORDS = ["gap", "overdue", "breach", "failure", "backlog", "orphan",
+                         "exception", "drift", "unassigned", "missing", "not ", "without",
+                         "past expiry", "aging", "reopened", "false positive", "incomplete"]
+
+
+def direction_from_wording(indicator, extra_text=""):
+    """Direction implied by how the indicator is DESCRIBED, ignoring its bands."""
+    text = " ".join(str(indicator.get(k) or "") for k in ("name", "formula")).lower()
+    text = (text + " " + str(extra_text or "")).lower()
+    higher = any(k in text for k in HIGHER_IS_BETTER_WORDS)
+    lower = any(k in text for k in LOWER_IS_BETTER_WORDS)
+    if higher and not lower:
         return methods.HIGHER_IS_BETTER
     return methods.LOWER_IS_BETTER
+
+
+def direction_from_bands(threshold_rules):
+    """Direction implied by the ORDER of the parsed bands, or None if they do not say.
+
+    Split out from infer_direction so the two signals can be compared. Where they
+    disagree, one of them is describing a different metric from the other - which is a data
+    defect worth reporting, not something to silently resolve.
+    """
+    by_unit = {}
+    for r in threshold_rules or []:
+        if r.get("value_low") is None or r.get("band") not in ("green", "red"):
+            continue
+        by_unit.setdefault(r.get("unit") or "?", {}).setdefault(r["band"], []).append(
+            float(r["value_high"] if r.get("value_high") is not None else r["value_low"]))
+    for edges in by_unit.values():
+        if "green" in edges and "red" in edges:
+            green, red = max(edges["green"]), max(edges["red"])
+            if green > red:
+                return methods.HIGHER_IS_BETTER
+            if green < red:
+                return methods.LOWER_IS_BETTER
+    return None

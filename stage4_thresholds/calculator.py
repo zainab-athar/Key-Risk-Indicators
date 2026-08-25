@@ -230,3 +230,87 @@ def calculate(method_code, observations, direction, unit="count", metric_label=N
         trace += (f"\n  window: the {method.window} most recent of {available} recorded "
                   f"observation(s) were used, as the method defines.")
     return conditions, trace
+
+
+# =====================================================================================
+# Denominator stability
+# =====================================================================================
+# The paper's third mandatory rule: a material denominator change must BLOCK the
+# recommendation. Almost every indicator here is a rate - "(count meeting the criterion /
+# total in-scope population) x 100" - and a statistical threshold computed across periods
+# silently assumes the population was comparable across all of them.
+#
+# It often is not. Onboard a business unit, bring a new estate into scope, or change what
+# counts as "in-scope", and the denominator moves. The rate then shifts for a reason that has
+# nothing to do with the risk, and a baseline computed straight through that break produces a
+# threshold that looks derived from twelve months of evidence and is not.
+#
+# The check refuses rather than adjusting. Rebasing the series would require knowing which
+# periods are comparable and how to weight them, and guessing that is how a plausible wrong
+# baseline gets built.
+MATERIAL_DENOMINATOR_CHANGE = 0.20          # 20% swing period-on-period
+
+
+class DenominatorChanged(Exception):
+    """The in-scope population moved materially, so the series is not comparable."""
+
+    def __init__(self, message, changes):
+        self.changes = changes
+        super().__init__(message)
+
+
+def denominator_changes(observations, tolerance=MATERIAL_DENOMINATOR_CHANGE):
+    """Period-on-period population swings above `tolerance`. Empty when stable or unknown.
+
+    Silent when the population is not recorded - which it currently is not, for any
+    indicator. That is deliberate: inventing a denominator to check would be worse than not
+    checking, and `denominator_confidence` reports the absence so it is never mistaken for
+    a clean result.
+    """
+    populations = [(o.get("period_end"), o.get("population")) for o in observations or []]
+    known = [(p, float(v)) for p, v in populations if v is not None and float(v) > 0]
+    changes = []
+    for (prev_period, prev), (period, current) in zip(known, known[1:]):
+        swing = abs(current - prev) / prev
+        if swing >= tolerance:
+            changes.append({
+                "from_period": prev_period, "to_period": period,
+                "from_population": prev, "to_population": current,
+                "change_pct": round(swing * 100, 1),
+            })
+    return changes
+
+
+def denominator_confidence(observations):
+    """How much of the series carries a recorded population. (known, total, note)."""
+    total = len(observations or [])
+    known = sum(1 for o in (observations or []) if o.get("population") is not None)
+    if total == 0:
+        return 0, 0, "no observations"
+    if known == 0:
+        return 0, total, (
+            "The in-scope population is NOT recorded for any period, so a denominator "
+            "change cannot be detected. Any statistical threshold derived from this series "
+            "assumes the population was stable throughout - an assumption nobody has "
+            "checked. Record `population` alongside each value to close this.")
+    if known < total:
+        return known, total, (
+            f"The population is recorded for only {known} of {total} periods, so a change "
+            f"in the remainder cannot be detected.")
+    return known, total, "The population is recorded for every period."
+
+
+def check_denominator(observations, tolerance=MATERIAL_DENOMINATOR_CHANGE):
+    """Raise DenominatorChanged if the series spans a material population change."""
+    changes = denominator_changes(observations, tolerance)
+    if not changes:
+        return
+    worst = max(changes, key=lambda c: c["change_pct"])
+    raise DenominatorChanged(
+        "the in-scope population changed by %.1f%% between %s and %s (%g -> %g). A "
+        "threshold computed across that break would attribute a change in the denominator "
+        "to a change in the risk. Re-base from the periods after the change, or state "
+        "explicitly which periods are comparable."
+        % (worst["change_pct"], worst["from_period"], worst["to_period"],
+           worst["from_population"], worst["to_population"]),
+        changes)

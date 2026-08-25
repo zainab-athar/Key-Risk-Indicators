@@ -59,6 +59,9 @@ HEADER_COLS = [
     "validation_notes", "status", "blocked_reason",
     # human choice + recording schedule
     "chosen", "chosen_at", "chosen_by", "chosen_reason", "record_frequency", "next_due",
+    # the concept paper's minimum recommendation record (NG-03) - see migrate.py
+    "breach_action", "escalation_route", "residual_risk_consequence", "breach_owner",
+    "second_line_reviewer", "source_provenance", "next_review_date", "record_gaps",
 ]
 
 CONDITION_COLS = [

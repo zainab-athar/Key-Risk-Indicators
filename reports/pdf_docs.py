@@ -62,6 +62,14 @@ DOCUMENTS: dict[str, tuple[str, str, list[Callable[[], Any]]]] = {
         "Command Reference",
         "Every CLI command, flag and API endpoint, with copy-paste examples",
         []),
+    "TEST_SUMMARY.md": (
+        "Test Summary",
+        "What the system does, what was tested, and what the result means",
+        []),
+    "TEST_RESULTS.md": (
+        "Test Results",
+        "The full record - every check, every field, and how to reproduce it",
+        []),
 }
 
 PROJECT = "AI Agent for Indicator Identification & Threshold Recommendation"

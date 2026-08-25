@@ -179,6 +179,86 @@ def main():
     w(f"\nSaved: {path}\n")
     w("No ids were changed. Renaming is a separate, planned change - see this module's docstring.\n")
 
+    # ---- second check: does the name agree with what the bands measure? -------------
+    conn = dbmod.connect()
+    try:
+        direction = find_direction_conflicts(conn)
+    finally:
+        conn.close()
+    w("\n" + "=" * 82 + "\n")
+    w("DATA QUALITY - indicator name vs what its own bands measure\n")
+    w("=" * 82 + "\n")
+    w(DIRECTION_NOTE + "\n\n")
+    w(f"Indicators with a direction conflict : {len(direction)} of {total}\n\n")
+    if direction:
+        w(f'{"ID":<15} {"NAME SAYS":<18} {"BANDS SAY":<18} WHAT THE BANDS MEASURE\n')
+        w("-" * 82 + "\n")
+        for c in direction:
+            w(f'{c["indicator_id"]:<15} {c["name_implies"]:<18} {c["bands_imply"]:<18} '
+              f'{(c["band_measures"] or "(unlabelled)")[:30]}\n')
+        w("\nThe bands are what gets evaluated, so they are authoritative. Every report of\n"
+          "these indicators must show the band's own metric label rather than the indicator\n"
+          "name, or the number reads as the opposite of what it means.\n")
+    else:
+        w("None - every indicator's name agrees with the direction of its own bands.\n")
+
 
 if __name__ == "__main__":
     main()
+
+
+# =====================================================================================
+# Direction conflicts: the name says one thing, the bands measure another
+# =====================================================================================
+DIRECTION_NOTE = (
+    "An indicator's NAME and its THRESHOLD BANDS must describe the same metric in the same "
+    "direction. Where they disagree, the number on a report reads as nonsense even though "
+    "the arithmetic is right: IAM-KRI-007 is named 'Access reviews overdue or incomplete' "
+    "but every one of its bands measures 'decisions complete', so 97.5% evaluates to amber "
+    "correctly as a COMPLETION RATE while appearing to say that 97.5% of reviews are "
+    "overdue and that this is merely amber. The bands are authoritative because they are "
+    "what gets evaluated; the name is what misleads."
+)
+
+
+def find_direction_conflicts(conn):
+    """Indicators whose name implies the opposite direction from their own bands.
+
+    Reported, never auto-corrected. Renaming an indicator or rewriting its threshold text
+    is a change to the bank's library that needs an owner - and guessing which of the two
+    is wrong would be the system inventing intent.
+    """
+    from stage4_thresholds import binding
+
+    conflicts = []
+    with conn.cursor() as cur:
+        cur.execute("SELECT indicator_id, name, formula, unit FROM indicator "
+                    "ORDER BY indicator_id")
+        indicators = cur.fetchall()
+        for ind in indicators:
+            cur.execute("SELECT band, operator, value_low, value_high, unit, metric_label "
+                        "FROM threshold_rule WHERE indicator_id = %s",
+                        (ind["indicator_id"],))
+            rules = cur.fetchall()
+            from_bands = binding.direction_from_bands(rules)
+            if from_bands is None:
+                continue
+            from_name = binding.direction_from_wording(ind)
+            if from_bands == from_name:
+                continue
+            labels = sorted({(r.get("metric_label") or "").strip()
+                             for r in rules if (r.get("metric_label") or "").strip()})
+            conflicts.append({
+                "indicator_id": ind["indicator_id"],
+                "name": ind["name"],
+                "name_implies": from_name,
+                "bands_imply": from_bands,
+                "band_measures": "; ".join(labels[:3]),
+                "resolution": (
+                    "The bands are evaluated, so they win: this indicator is measured as "
+                    f"'{labels[0] if labels else 'see bands'}' ({from_bands}). Either rename "
+                    "the indicator to match what it measures, or rewrite the threshold to "
+                    "measure what the name says. Until then any report of this indicator "
+                    "must show the band's own metric label, not the indicator name."),
+            })
+    return conflicts

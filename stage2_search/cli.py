@@ -14,6 +14,7 @@ import argparse
 import os
 import sys
 
+from core.llm import LLMError
 from stage2_search.search import recommend_indicators
 
 WIDTH = 82
@@ -40,7 +41,23 @@ def main():
                     help="also list candidates that did not clear the quality bar")
     args = ap.parse_args()
 
-    res = recommend_indicators(args.risk, top_k=args.top)
+    # A provider that is unreachable, rate limited or rejecting the key is an operational
+    # condition, not a crash. Raised through, it printed a traceback ending in
+    # 'LLMError: LLM HTTP 401' - which reads as a defect in this code rather than as
+    # "the API key needs attention", and buries the one line that says what to do.
+    try:
+        res = recommend_indicators(args.risk, top_k=args.top)
+    except LLMError as exc:
+        sys.stdout.write(
+            f"\nThe AI provider did not answer, so no shortlist was produced.\n"
+            f"  {exc}\n\n"
+            f"Nothing was recorded. Common causes, in order:\n"
+            f"  * OPENROUTER_API_KEY is wrong, expired, or the account is out of credit\n"
+            f"    (HTTP 401 or 402 above means the provider rejected the key itself)\n"
+            f"  * the provider is rate limiting (HTTP 429) - wait and retry\n"
+            f"  * no network route to the provider\n\n"
+            f"Check it with:  python main.py doctor\n")
+        return 2
 
     w = sys.stdout.write
     bar = res["quality_bar"]

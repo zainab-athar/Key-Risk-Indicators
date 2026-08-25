@@ -18,9 +18,19 @@
     python main.py demo                     build the demonstration workbook (uses AI)
     python main.py overview                 build the implementation workbook (free)
     python main.py pdfs                     render Docs/*.md as PDFs (free)
+    python main.py business                 the two BUSINESS deliverables: a Word
+                                            overview of the use case, and a
+                                            single-sheet workbook walking the
+                                            input and each stage output (free)
     python main.py test                     run the automated test suite (offline, no AI,
                                             no database - a few hundredths of a second)
     python main.py test -v                  ...naming every test as it runs
+    python main.py campaign                 FULL test campaign - every
+                                            perspective against the real
+                                            deployment (CLI, API, DB, model)
+    python main.py campaign --no-ai         ...without the model-backed checks
+    python main.py revalidate               re-test every CURRENT threshold against
+                                            today's rules (--apply to act on it)
     python main.py doctor                   health check - is everything wired up?
     python main.py init-db                  FIRST RUN: build the whole database from the
                                             source workbook, in one command
@@ -342,18 +352,92 @@ def cmd_test(argv):
     return 0 if result.wasSuccessful() else 1
 
 
+def cmd_revalidate(argv):
+    """Re-test every current threshold against today's validation rules."""
+    from stage4_thresholds import revalidate
+    return _delegate(revalidate.main, "revalidate", argv)
+
+
+def cmd_business(argv):
+    """Build the two business deliverables: the Word overview and the one-sheet workbook.
+
+    Both are generated from the live database via reports/business_story.py - including the
+    worked example, which is a real recorded session rather than an illustration. That means
+    regenerating them after new activity updates the figures, and the two can never disagree
+    with each other because they read the same query set.
+    """
+    from reports import business_doc, business_workbook
+    w("Building the business deliverables from the live database...\n")
+    doc = business_doc.build()
+    xls = business_workbook.build()
+    for path in (doc, xls):
+        w(f"  {os.path.relpath(path, ROOT):<44} {os.path.getsize(path) // 1024} KB\n")
+    w("\nThe Word document explains the use case; the workbook walks the input and each\n"
+      "stage's output using one real example, on a single sheet.\n")
+    return 0
+
+
+def cmd_campaign(argv):
+    """Run the full test campaign - every perspective, against the real deployment.
+
+    Separate from `test` because they answer different questions. `test` is 234 offline
+    assertions over the deterministic core and takes a moment; this one runs the CLI, starts
+    a server, calls the model provider and queries the live database, so it takes minutes and
+    can be blocked by things outside the code. Both matter, and neither substitutes.
+    """
+    from tests import campaign
+    saved = sys.argv
+    sys.argv = ["campaign"] + list(argv)
+    try:
+        code = campaign.main()
+    finally:
+        sys.argv = saved
+    if code == 0:
+        w("\nGenerate the report documents with:\n"
+          "  python -m reports.test_report   &&   python main.py pdfs\n")
+    return code
+
+
 def cmd_doctor(argv):
     """Check everything the agent needs, and say plainly what is missing."""
     ok = True
     w("\n" + LINE + "\n  HEALTH CHECK\n" + LINE + "\n")
 
     # --- AI provider ---
+    #
+    # PRESENT IS NOT THE SAME AS WORKING. This used to report "[OK] AI key present" purely
+    # because the variable was set, while the provider was rejecting it with 401 "User not
+    # found" - so the one command whose job is to say what is wrong reported everything fine
+    # and every search failed with a traceback. It now makes one tiny real call.
     s = llm_settings()
-    if s.api_key:
-        w(f"  [OK]   AI key present, model = {s.model}\n")
-    else:
+    if not s.api_key:
         ok = False
         w("  [FAIL] No OPENROUTER_API_KEY. Put it in .env - searching will not work.\n")
+    elif "--offline" in argv:
+        w(f"  [INFO] AI key present, model = {s.model} (not verified, --offline)\n")
+    else:
+        from core.llm import LLMError, make_llm
+        try:
+            make_llm().chat_json("Reply with strict JSON only.",
+                                 'Return exactly {"ok":true}', max_tokens=20)
+            w(f"  [OK]   AI provider answered, model = {s.model}\n")
+        except LLMError as exc:
+            ok = False
+            detail = str(exc)
+            w(f"  [FAIL] AI key is present but the provider REJECTED it or did not answer.\n"
+              f"         {detail[:150]}\n")
+            if "401" in detail or "User not found" in detail:
+                w("         HTTP 401 means the key itself is wrong, revoked, or the account\n"
+                  "         no longer exists. Issue a new key at https://openrouter.ai/keys\n")
+            elif "402" in detail:
+                w("         HTTP 402 means the account is out of credit.\n")
+            elif "429" in detail:
+                w("         HTTP 429 is rate limiting - retry shortly.\n")
+            w("         Everything that does NOT use the model still works: track, log,\n"
+              "         thresholds --list, thresholds --demo-calc, dq, test.\n")
+        except Exception as exc:                               # noqa: BLE001
+            ok = False
+            w(f"  [FAIL] Could not reach the AI provider: {type(exc).__name__}: {exc}\n")
 
     # --- database ---
     try:
@@ -495,6 +579,7 @@ MENU = [
     ("7", "Demo workbook", "6 examples, 4 sheets. USES AI, a few minutes.", cmd_demo),
     ("8", "Overview workbook", "Implementation reference, 10 sheets. Free.", cmd_overview),
     ("p", "Documentation PDFs", "Render Docs/*.md as blue-and-white PDFs. Free.", cmd_pdfs),
+    ("b", "Business pack", "Word overview + one-sheet workbook. Free.", cmd_business),
     ("9", "Health check", "Is everything wired up correctly?", cmd_doctor),
     ("s", "Project status", "Stage/task status from steps.json.", cmd_status),
     ("x", "Run tests", "The automated suite. Offline, instant, free.", cmd_test),
@@ -592,6 +677,8 @@ COMMANDS = {
     "dq": cmd_dq, "dedupe": cmd_dedupe, "demo": cmd_demo, "overview": cmd_overview,
     "doctor": cmd_doctor, "setup": cmd_setup, "init-db": cmd_init_db,
     "status": cmd_status, "test": cmd_test, "tests": cmd_test,
+    "campaign": cmd_campaign, "business": cmd_business,
+    "revalidate": cmd_revalidate,
     # `guided` is the default; `panel` is the old flat menu, kept because it is a faster
     # way to reach one specific tool once you already know the pipeline
     "pdfs": cmd_pdfs,
