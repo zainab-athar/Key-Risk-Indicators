@@ -58,7 +58,7 @@ without it warnings fall back to a weaker wording-only comparison.
 
 ```powershell
 $env:PYTHONIOENCODING = "utf-8"
-python main.py test          # 234 assertions, no database or AI needed
+python main.py test          # 300 assertions, no database or AI needed
 python main.py doctor        # is everything actually wired up?
 ```
 
@@ -135,8 +135,8 @@ Useful for scripting, capturing output, or jumping straight to one tool.
 
 | Command | Does | Cost |
 |---|---|---|
-| `python main.py test` `-v` | the automated suite — 234 assertions over the deterministic core. **Run before every push** | instant, offline, free |
-| `python main.py campaign` `--no-ai` `--no-api` | the **full campaign** — 109 checks across 13 perspectives against the real deployment (CLI, database, HTTP, model provider). **Run before a release** | minutes; makes model calls |
+| `python main.py test` `-v` | the automated suite — 300 assertions over the deterministic core. **Run before every push** | instant, offline, free |
+| `python main.py campaign` `--no-ai` `--no-api` | the **full campaign** — 120 checks across 15 perspectives against the real deployment (CLI, database, HTTP, model provider). **Run before a release** | minutes; makes model calls |
 | `python main.py doctor` | health check — run this first if anything misbehaves | instant |
 | `python main.py init-db` | **first run** — build the whole database from the workbook | ~10s |
 | `python main.py setup` | create/repair the review + threshold tables only (additive) | instant |
@@ -150,6 +150,9 @@ Useful for scripting, capturing output, or jumping straight to one tool.
 | `python main.py thresholds --indicator X --dry-run` | derive for one, record nothing | varies |
 | `python main.py thresholds --demo-calc "12,15,9,…"` | prove the arithmetic on a series | instant |
 | `python main.py record` | enter measured values | instant |
+| `python main.py signoff` `--list` `--explain` | **Stage 5** - approve a threshold, making it an effective-dated versioned rule. Five gates, none skippable | instant |
+| `python main.py breaches` `--scan` `--ack` | the breach register - every Red, who must act, what is outstanding | instant |
+| `python main.py revalidate` `--apply` | re-test current thresholds against today's rules; withdraw any that now fail | instant |
 | `python main.py track` `--history X` | the tracking table / one indicator's trend | instant |
 | `python main.py dq` | the 43 id/type conflicts (+ CSV) | instant |
 | `python main.py dedupe` `--no-llm` | duplicate scan / free wording-only pass | AI, ~1 min |

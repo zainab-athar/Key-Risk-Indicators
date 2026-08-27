@@ -130,11 +130,13 @@ def _backfill_records(conn, keeping, w):
                     "  escalation_route = COALESCE(escalation_route, %s), "
                     "  breach_owner = COALESCE(breach_owner, %s), "
                     "  source_provenance = COALESCE(source_provenance, %s), "
+                    "  next_review_date = COALESCE(next_review_date, %s), "
                     "  record_gaps = %s "
                     "WHERE proposal_id = %s",
                     (probe.get("breach_action"), probe.get("escalation_route"),
                      probe.get("breach_owner"), probe.get("source_provenance"),
-                     probe.get("record_gaps"), r["proposal_id"]))
+                     probe.get("next_review_date"), probe.get("record_gaps"),
+                     r["proposal_id"]))
                 filled += 1
         conn.commit()
         if filled:

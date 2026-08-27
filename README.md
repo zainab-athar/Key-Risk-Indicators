@@ -20,7 +20,7 @@ database rather than taken from the model's reply.
 python -m pip install -r requirements.txt
 cp .env.example .env          # then fill in OPENROUTER_API_KEY and KRI_DB_PASS
 python main.py setup          # creates the Stage 3 review tables (safe, additive)
-python main.py test           # 234 assertions — offline, no database, no AI
+python main.py test           # 300 assertions — offline, no database, no AI
 python main.py doctor         # confirms everything is wired up
 python main.py                # the guided session — start here
 ```
@@ -178,7 +178,7 @@ confirmation, and why plain `setup` never touches it.
 | [`Docs/IMPLEMENTATION.md`](Docs/IMPLEMENTATION.md) | architecture, the full pipeline, every table and column, inputs/outputs, diagrams, design decisions and their reasons |
 | [`Docs/API.md`](Docs/API.md) | all 18 endpoints with copy-paste curl commands, request/response shapes, status codes |
 | [`Docs/TEST_SUMMARY.md`](Docs/TEST_SUMMARY.md) | the test result for a business reader: what was tested, what it means, what is still open |
-| [`Docs/TEST_RESULTS.md`](Docs/TEST_RESULTS.md) | the full test record - all 109 checks with every field, and how to reproduce them |
+| [`Docs/TEST_RESULTS.md`](Docs/TEST_RESULTS.md) | the full test record - all 120 checks with every field, and how to reproduce them |
 | [`Docs/COMMANDS.md`](Docs/COMMANDS.md) | **every command in one place** — all 21 CLI commands with their flags, the flat menu, all 18 API endpoints, and the commands that demonstrate each governance control |
 | [`Docs/RUNBOOK.md`](Docs/RUNBOOK.md) | setup on a fresh machine, daily use, a demo script, troubleshooting |
 | [`Docs/CODE_REVIEW_RESPONSE.md`](Docs/CODE_REVIEW_RESPONSE.md) | the response to the code review: what changed, the four real defects the new test suite exposed, and every command to verify them |

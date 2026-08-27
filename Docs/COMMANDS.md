@@ -5,7 +5,7 @@ Every command, every flag, every endpoint · 17 August 2026
 
 > *AI recommends. Rules calculate. Data proves. Humans approve.*
 
-**21 CLI commands · 18 API operations across 17 paths.** Everything routes through
+**24 CLI commands · 18 API operations across 17 paths.** Everything routes through
 `main.py`, so there is no folder to remember.
 
 If you only learn one command: **`python main.py`**. It shows where you are, suggests the
@@ -32,7 +32,7 @@ python main.py dedupe       # duplicate verdicts (uses the model, ~1 min)
 Then confirm:
 
 ```powershell
-python main.py test         # 234 assertions - proves the logic, needs no database
+python main.py test         # 300 assertions - proves the logic, needs no database
 python main.py doctor       # proves the wiring - database, model key, loaded library
 ```
 
@@ -62,6 +62,9 @@ scripting, for capturing output, and for jumping straight to one tool.
 | `python main.py review` | Stage 2+3: shortlist a risk, then rule on each candidate | **yes** | AI, ~20s per risk |
 | `python main.py search "<risk>"` | Stage 2 only: print a shortlist | no | AI, ~20s |
 | `python main.py thresholds` | Stage 4: see options with real numbers, choose one, set a recording frequency | **yes** | AI on the statistical route |
+| `python main.py signoff` | **Stage 5**: approve a chosen threshold so it becomes an effective-dated, versioned rule with a named approver (`--list`, `--explain`, `--withdraw`) | **yes** | free |
+| `python main.py breaches` | the **breach register**: every Red, who must act, what is outstanding (`--scan`, `--ack`, `--close`, `--all`) | **yes** | free |
+| `python main.py revalidate` | re-test every current threshold against today's rules (`--apply` to withdraw those that now fail) | with `--apply` | free |
 | `python main.py record` | Stage 6: enter this period's measured value | **yes** | free |
 | `python main.py track` | the tracking table: risk / indicator / threshold / value / status | no | free |
 | `python main.py forward` | accepted indicators queued for a threshold | no | free |
@@ -70,8 +73,8 @@ scripting, for capturing output, and for jumping straight to one tool.
 | `python main.py dedupe` | scan the library for near-duplicates | writes a CSV | AI, ~1 min |
 | `python main.py status` | stage and task progress from `steps.json` | no | free |
 | `python main.py doctor` | health check — run this first if anything misbehaves | no | free |
-| `python main.py test` | the automated suite - 234 offline assertions | no | free |
-| `python main.py campaign` | the **full test campaign** - 109 checks across 13 perspectives against the real deployment: CLI, live database, HTTP server, model provider | writes result files | minutes; makes model calls |
+| `python main.py test` | the automated suite - 300 offline assertions | no | free |
+| `python main.py campaign` | the **full test campaign** - 120 checks across 15 perspectives against the real deployment: CLI, live database, HTTP server, model provider | writes result files | minutes; makes model calls |
 | `python main.py setup` | create/repair the review + threshold tables (additive) | schema only | free |
 | `python main.py init-db` | **first run** — build everything from the workbook | rebuilds Stage 0 | free |
 | `python main.py overview` | the 10-sheet implementation workbook | writes `.xlsx` | free |
@@ -151,7 +154,7 @@ downgrade to the weaker check.
 ### `test` / `status`
 
 ```powershell
-python main.py test                             # 234 assertions, ~0.05s
+python main.py test                             # 300 assertions, ~0.05s
 python main.py test -v                          # name each test as it runs
 
 python main.py campaign                         # the FULL campaign: 109 checks, 13 perspectives
@@ -540,7 +543,7 @@ curl.exe -i -H "X-API-Key: k-nope" http://localhost:8000/api/indicators
 ## 7. Before pushing
 
 ```powershell
-python main.py test                # must be 234/234
+python main.py test                # must be 300/300
 python main.py doctor              # all [OK]; the API_KEYS [WARN] is expected until set
 python -m stage0_data.verify       # must exit 0
 python main.py pdfs                # refresh the PDFs if any Docs/*.md changed
@@ -555,7 +558,7 @@ python main.py pdfs                # render them as PDFs
 ```
 
 `test` and `campaign` answer different questions and neither substitutes for the other.
-`test` is 234 offline assertions over the decision rules and runs in a moment, so it gates
+`test` is 300 offline assertions over the decision rules and runs in a moment, so it gates
 every push. `campaign` starts a server, calls the provider and queries the live database, so
 it takes minutes and can be blocked by things outside the code - which is exactly why it is
 the one that catches a rejected credential, a stale schema or a missing dependency.

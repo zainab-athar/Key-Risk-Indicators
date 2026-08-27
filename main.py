@@ -11,6 +11,11 @@
                                             then set how often the value gets recorded
     python main.py thresholds --explain      how the four derivation routes are chosen
     python main.py thresholds --list         thresholds chosen so far
+    python main.py signoff                  Stage 5 - APPROVE a chosen threshold, so it
+                                            becomes an effective-dated rule with a
+                                            named approver (--list, --explain)
+    python main.py breaches                 the breach register - every Red, who must
+                                            act, what is outstanding (--scan, --ack)
     python main.py record                   Stage 6 - enter this period's measured value
     python main.py track                    the table: risk / indicator / threshold / values
     python main.py dq                       indicators whose id contradicts their type
@@ -58,6 +63,7 @@ from core.config import llm_settings, ranking_settings
 ROOT = os.path.dirname(os.path.abspath(__file__))
 STAGE3_SCHEMA = os.path.join(ROOT, "stage3_review", "05_stage3_schema.sql")
 STAGE4_SCHEMA = os.path.join(ROOT, "stage4_thresholds", "06_stage4_schema.sql")
+STAGE5_SCHEMA = os.path.join(ROOT, "stage5_signoff", "07_stage5_schema.sql")
 STAGE0_SCHEMA = os.path.join(ROOT, "stage0_data", "01_schema.sql")
 
 w = sys.stdout.write
@@ -296,6 +302,8 @@ def cmd_setup(argv):
     run_sql.main(STAGE3_SCHEMA)
     w("Creating the Stage 4 threshold tables (additive - cannot lose a proposal)...\n")
     run_sql.main(STAGE4_SCHEMA)
+    w("Creating the Stage 5 approval table and the breach register (additive)...\n")
+    run_sql.main(STAGE5_SCHEMA)
 
     # MySQL has no ADD COLUMN IF NOT EXISTS, so an existing database needs the newer
     # choice/schedule columns added explicitly. Idempotent.
@@ -356,6 +364,18 @@ def cmd_revalidate(argv):
     """Re-test every current threshold against today's validation rules."""
     from stage4_thresholds import revalidate
     return _delegate(revalidate.main, "revalidate", argv)
+
+
+def cmd_signoff(argv):
+    """Stage 5 - turn a chosen proposal into an approved, effective-dated rule."""
+    from stage5_signoff import signoff
+    return _delegate(signoff.main, "signoff", argv)
+
+
+def cmd_breaches(argv):
+    """The breach register - every Red, who must act, and what is outstanding."""
+    from stage6_tracking import breach
+    return _delegate(breach.main, "breaches", argv)
 
 
 def cmd_business(argv):
@@ -572,6 +592,8 @@ MENU = [
      "frequency. RECORDS.", cmd_thresholds),
     ("v", "Record a value", "Stage 6 - enter this period's measured value. RECORDS.",
      cmd_record),
+    ("a", "Approve a threshold", "Stage 5 - sign-off. RECORDS.", cmd_signoff),
+    ("r", "Breach register", "Every Red, who must act, what is open.", cmd_breaches),
     ("k", "Tracking table", "Risk / indicator / threshold / recorded values / status.",
      cmd_track),
     ("5", "ID/type conflicts", "Indicators whose id contradicts their real type.", cmd_dq),
@@ -678,7 +700,8 @@ COMMANDS = {
     "doctor": cmd_doctor, "setup": cmd_setup, "init-db": cmd_init_db,
     "status": cmd_status, "test": cmd_test, "tests": cmd_test,
     "campaign": cmd_campaign, "business": cmd_business,
-    "revalidate": cmd_revalidate,
+    "revalidate": cmd_revalidate, "signoff": cmd_signoff,
+    "breaches": cmd_breaches, "breach": cmd_breaches,
     # `guided` is the default; `panel` is the old flat menu, kept because it is a faster
     # way to reach one specific tool once you already know the pipeline
     "pdfs": cmd_pdfs,

@@ -169,6 +169,26 @@ def gather():
         # ---------- what the results evaluation changed ----------
         facts["evaluation"] = _evaluation_facts(conn, cur, all_chosen)
 
+        # ---------- the statistical worked example, with its arithmetic ----------
+        # The evaluation noted the showcased example always travelled the binding route, so
+        # the statistical engine - the part the AI's method choice actually feeds - was never
+        # shown end to end. This is a real re-based threshold with its arithmetic on display.
+        facts["statistical"] = _statistical_example(conn, cur)
+
+        # ---------- Stage 5: what is actually approved, and what is not ----------
+        facts["signoff"] = _signoff_facts(conn)
+
+        # ---------- Stage 6: the breach register ----------
+        facts["breaches"] = _breach_facts(conn)
+
+        # ---------- persistence: has the example been amber three times running? ----------
+        if proposal and obs:
+            from stage6_tracking import evaluate as ev
+            facts["example"]["history"] = ev.evaluate_history(
+                proposal["conditions"],
+                [{"period_end": o["period_end"], "value": float(o["value"]),
+                  "unit": o.get("unit")} for o in obs])
+
         # ---------- the second worked example: a human overriding the agent ----------
         cur.execute("SELECT * FROM review_session WHERE session_id = %s",
                     (OVERRIDE_SESSION,))
@@ -238,6 +258,145 @@ def _evaluation_facts(conn, cur, all_chosen):
     return out
 
 
+
+
+def _statistical_example(conn, cur):
+    """A threshold actually COMPUTED by the engine, with the series and the arithmetic."""
+    from stage4_thresholds import store as threshold_store
+
+    chosen = [p for p in threshold_store.get_proposals(conn)
+              if p.get("chosen") and p.get("route") == "statistical"
+              and p.get("method_code") != "manual_entry"]
+    if not chosen:
+        return None
+    p = chosen[0]
+    cur.execute("SELECT name, unit FROM indicator WHERE indicator_id = %s",
+                (p["indicator_id"],))
+    ind = cur.fetchone() or {}
+    cur.execute("SELECT period_end, value, unit FROM indicator_observation "
+                "WHERE indicator_id = %s ORDER BY period_end", (p["indicator_id"],))
+    obs = cur.fetchall()
+    return {"proposal": p, "indicator": ind, "observations": obs,
+            "trace": p.get("calc_trace") or ""}
+
+
+def _signoff_facts(conn):
+    """What is in force, what is waiting, and what is blocking each one."""
+    try:
+        from stage5_signoff import signoff, store as signoff_store
+        if not signoff_store.tables_ready(conn):
+            return {"available": False}
+    except Exception:                                          # noqa: BLE001
+        return {"available": False}
+
+    in_force = signoff_store.in_force(conn)
+    waiting = []
+    for p in signoff.approvable(conn):
+        blockers, _ = signoff.check_gates(p, "an approver")
+        waiting.append({"proposal_id": p["proposal_id"],
+                        "indicator_id": p["indicator_id"],
+                        "blockers": blockers})
+    return {
+        "available": True,
+        "in_force": in_force,
+        "waiting": waiting,
+        "history": signoff_store.history(conn),
+        "gates": signoff.GATES,
+    }
+
+
+def _breach_facts(conn):
+    """The breach register: what is open, and what obligation each carries."""
+    try:
+        from stage6_tracking import breach
+        if not breach.tables_ready(conn):
+            return {"available": False}
+        rows = breach.register(conn)
+    except Exception:                                          # noqa: BLE001
+        return {"available": False}
+    return {
+        "available": True,
+        "all": rows,
+        "open": [r for r in rows if r["status"] == "open"],
+        "reassessment_due": [r for r in rows
+                             if r["requires_reassessment"] and r["status"] != "closed"],
+    }
+
+
+def route_narrative(proposal, indicator):
+    """How this threshold was arrived at, in words, DERIVED FROM THE ROUTE.
+
+    Both deliverables used to hardcode the explanation, which was written when the
+    showcased example travelled the zero-tolerance route. When the example changed the
+    prose did not, so the documents told a reader that a binding-route indicator "carries
+    a zero-tolerance element" and "must be Red immediately" while printing a band that
+    tolerated one event. A narrative that can contradict the numbers beside it is worse
+    than no narrative, so it is now generated from the same record the numbers come from.
+    """
+    route = (proposal or {}).get("route")
+    name = (indicator or {}).get("name") or (proposal or {}).get("indicator_id") or "it"
+    if route == "binding":
+        basis = (indicator or {}).get("threshold_basis") or "an external mandate"
+        confirmed = (indicator or {}).get("threshold_basis_confirmed")
+        text = ("the figure is already set outside this process - its recorded basis is "
+                "'%s' - so nothing was calculated. The existing threshold was adopted "
+                "exactly as written and the AI was never asked, because suggesting an "
+                "approach for a number the bank cannot change would invite it to "
+                "'improve' a mandate." % basis)
+        if not confirmed:
+            text += (" Note that the basis itself is an unconfirmed placeholder: declining "
+                     "to calculate is the safe default, but the mandate needs verifying "
+                     "with the indicator's owner.")
+        return text
+    if route == "zero_tolerance":
+        return ("this indicator is classified zero tolerance by a named owner, which means "
+                "one confirmed event is Red immediately and is never averaged. No "
+                "statistics were applied, and no amber band may tolerate a confirmed "
+                "event.")
+    if route == "statistical":
+        method = (proposal or {}).get("method_code") or "a statistical method"
+        n = (proposal or {}).get("data_points_used") or 0
+        return ("no mandate applies and the indicator is not zero tolerance, so the AI was "
+                "asked for a calculation METHOD - it chose '%s' - and a deterministic "
+                "engine computed the numbers from %d recorded observation(s). The AI "
+                "supplied no figure; the arithmetic is shown below and can be redone by "
+                "hand." % (method, n))
+    if route == "manual":
+        return ("there is no history to calculate from and no mandate to adopt, so a person "
+                "entered a starting figure with a written reason. It is explicitly a "
+                "starting point, to be re-based once enough periods have been recorded.")
+    if route == "blocked":
+        return ("no threshold could be produced. " + str(
+            (proposal or {}).get("blocked_reason") or "The reason is recorded on the "
+            "proposal.")[:200])
+    return "the route taken is not recorded on this proposal."
+
+
+def outcome_sentence(facts):
+    """The closing claim, matched to what the recorded value ACTUALLY evaluated to.
+
+    This read "a defensible RED status came out" regardless of the result. When the
+    showcased indicator's latest value evaluated to amber, both documents still said red -
+    which is the one kind of error that would justify distrusting every other number in
+    them.
+    """
+    ex = facts.get("example") or {}
+    band = str(ex.get("band") or "").lower()
+    escalated = (ex.get("history") or {}).get("escalated")
+    if escalated:
+        return ("A sentence of plain English went in. A defensible RED status came out - "
+                "escalated because the indicator sat at amber for three consecutive "
+                "periods - with every number traceable and every human decision on the "
+                "record.")
+    if band == "red":
+        return ("A sentence of plain English went in. A defensible RED status came out - "
+                "with every number traceable and every human decision on the record.")
+    if band in ("green", "amber"):
+        return ("A sentence of plain English went in. A defensible %s status came out - "
+                "with every number traceable and every human decision on the record."
+                % band.upper())
+    return ("A sentence of plain English went in. A threshold with every number traceable "
+            "and every human decision on the record came out.")
 
 
 def _num(value):

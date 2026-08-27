@@ -1,7 +1,7 @@
 # Test results — full record
 
 **UC-33 · AI Agent for Indicator Identification & Threshold Recommendation**
-Test campaign run 2026-08-24 11:07 · Python 3.13.5
+Test campaign run 2026-08-27 14:08 · Python 3.13.5
 
 > *AI recommends. Rules calculate. Data proves. Humans approve.*
 
@@ -11,14 +11,14 @@ Test campaign run 2026-08-24 11:07 · Python 3.13.5
 
 | Measure | Value |
 |---|---|
-| Checks executed | **98** |
-| Passed | **98** |
+| Checks executed | **106** |
+| Passed | **106** |
 | Failed | **0** |
 | Warnings | 0 |
 | Skipped | 14 |
 | Pass rate | **100%** |
-| Perspectives covered | 13 |
-| Wall-clock time | 28 seconds |
+| Perspectives covered | 15 |
+| Wall-clock time | 52 seconds |
 | Model calls made | yes — live provider |
 | Live HTTP server | yes |
 
@@ -88,15 +88,17 @@ Each perspective answers a different question. A green unit suite says nothing a
 | **Governance controls** | Do the four governing guarantees actually hold? | 8 | 8 PASS |
 | **Deliverables** | Do the documents and workbooks build? | 5 | 5 PASS |
 | **Resilience** | Does bad or missing input produce a clear refusal rather than a wrong answer? | 12 | 12 PASS |
+| **Breach governance** |  | 4 | 4 PASS |
+| **Sign-off** |  | 4 | 4 PASS |
 
 ### By check type
 
 | Type | Checks |
 |---|---|
 | Functional / API | 30 |
+| Functional / CLI | 15 |
 | Functional / AI | 14 |
 | Automated / unit | 13 |
-| Functional / CLI | 10 |
 | Functional / data | 4 |
 | Governance / audit | 4 |
 | Integration / schema | 4 |
@@ -115,6 +117,9 @@ Each perspective answers a different question. A green unit suite says nothing a
 | Unit / validation | 1 |
 | Unit / evaluation | 1 |
 | Governance / evaluation | 1 |
+| Governance / CLI | 1 |
+| Governance / honesty | 1 |
+| Governance / unit | 1 |
 | Security / attribution | 1 |
 | Security / error handling | 1 |
 | Security / observability | 1 |
@@ -149,31 +154,31 @@ Scannable list. The full record for each — objective, command, expected, actua
 
 | ID | Perspective | Stage | Check | Status | Sev. | Sec |
 |---|---|---|---|---|---|---|
-| `ENV-01` | Build & environment | - | Every declared dependency imports | **PASS** | - | 1.2 |
-| `ENV-02` | Build & environment | - | All project modules import cleanly | **PASS** | - | 1.5 |
-| `ENV-03` | Build & environment | - | Configuration is read per construction, not frozen at import | **PASS** | - | 0.1 |
-| `ENV-04` | Build & environment | - | Health check reports every collaborator accurately | **PASS** | - | 0.8 |
-| `ENV-05` | Build & environment | - | Project tracker is readable and current | **PASS** | - | 0.1 |
-| `UNIT-00` | Unit logic | All | Full unittest suite | **PASS** | - | 1.0 |
-| `UNIT-01` | Unit logic | Stage 0 | Threshold parser | **PASS** | - | 0.1 |
-| `UNIT-02` | Unit logic | Stage 4 | Statistical calculator | **PASS** | - | 0.1 |
-| `UNIT-03` | Unit logic | Stage 4 | Threshold validation | **PASS** | - | 0.1 |
-| `UNIT-04` | Unit logic | Stage 6 | Band evaluation | **PASS** | - | 0.1 |
-| `UNIT-05` | Unit logic | Stage 4 | Route detection | **PASS** | - | 0.1 |
-| `UNIT-06` | Unit logic | Stage 2 | Quality bar and type conflicts | **PASS** | - | 0.3 |
-| `UNIT-07` | Unit logic | Stage 2 | Duplicate nomination and caching | **PASS** | - | 0.3 |
+| `ENV-01` | Build & environment | - | Every declared dependency imports | **PASS** | - | 5.6 |
+| `ENV-02` | Build & environment | - | All project modules import cleanly | **PASS** | - | 6.0 |
+| `ENV-03` | Build & environment | - | Configuration is read per construction, not frozen at import | **PASS** | - | 0.5 |
+| `ENV-04` | Build & environment | - | Health check reports every collaborator accurately | **PASS** | - | 2.5 |
+| `ENV-05` | Build & environment | - | Project tracker is readable and current | **PASS** | - | 0.3 |
+| `UNIT-00` | Unit logic | All | Full unittest suite | **PASS** | - | 3.9 |
+| `UNIT-01` | Unit logic | Stage 0 | Threshold parser | **PASS** | - | 0.3 |
+| `UNIT-02` | Unit logic | Stage 4 | Statistical calculator | **PASS** | - | 0.3 |
+| `UNIT-03` | Unit logic | Stage 4 | Threshold validation | **PASS** | - | 0.2 |
+| `UNIT-04` | Unit logic | Stage 6 | Band evaluation | **PASS** | - | 0.2 |
+| `UNIT-05` | Unit logic | Stage 4 | Route detection | **PASS** | - | 0.2 |
+| `UNIT-06` | Unit logic | Stage 2 | Quality bar and type conflicts | **PASS** | - | 0.5 |
+| `UNIT-07` | Unit logic | Stage 2 | Duplicate nomination and caching | **PASS** | - | 0.4 |
 | `UNIT-08` | Unit logic | Stage 2 | IDF text similarity | **PASS** | - | 0.1 |
 | `UNIT-09` | Unit logic | Stage 4 | Model output sanitising | **PASS** | - | 0.3 |
 | `UNIT-10` | Unit logic | Stage 6 | Observation bounds | **PASS** | - | 0.1 |
 | `UNIT-11` | Unit logic | Stage 0 | Schema retargeting | **PASS** | - | 0.2 |
-| `UNIT-12` | Unit logic | Stage 9 | API auth and attribution | **PASS** | - | 1.0 |
-| `DATA-01` | Data foundation | Stage 0 | Post-load verification gate | **PASS** | - | 0.2 |
+| `UNIT-12` | Unit logic | Stage 9 | API auth and attribution | **PASS** | - | 1.3 |
+| `DATA-01` | Data foundation | Stage 0 | Post-load verification gate | **PASS** | - | 0.3 |
 | `DATA-02` | Data foundation | Stage 0 | Row counts match the source workbook | **PASS** | - | 0.0 |
 | `DATA-03` | Data foundation | Stage 0 | Threshold text parsed into structured rules | **PASS** | - | 0.0 |
 | `DATA-04` | Data foundation | Stage 0 | Low-confidence parses are queued, not dropped | **PASS** | - | 0.0 |
 | `DATA-05` | Data foundation | Stage 0 | No placeholder is marked confirmed | **PASS** | - | 0.0 |
-| `DATA-06` | Data foundation | Stage 2 | ID/type conflict report builds | **PASS** | - | 0.3 |
-| `SRCH-09` | Search & ranking | Stage 2 | A fabricated indicator id is dropped, not shown to a reviewer | **PASS** | - | 0.4 |
+| `DATA-06` | Data foundation | Stage 2 | ID/type conflict report builds | **PASS** | - | 0.5 |
+| `SRCH-09` | Search & ranking | Stage 2 | A fabricated indicator id is dropped, not shown to a reviewer | **PASS** | - | 0.6 |
 | `SRCH-01` | Search & ranking | Stage 2 | Access risk in the library's core domain | **SKIP** | Blocked by environment | 0.0 |
 | `SRCH-02` | Search & ranking | Stage 2 | Vendor access risk with no shared keywords | **SKIP** | Blocked by environment | 0.0 |
 | `SRCH-03` | Search & ranking | Stage 2 | Existing Risk ID resolves to the library entry | **SKIP** | Blocked by environment | 0.0 |
@@ -182,26 +187,34 @@ Scannable list. The full record for each — objective, command, expected, actua
 | `SRCH-06` | Search & ranking | Stage 2 | Other domain: resilience | **SKIP** | Blocked by environment | 0.0 |
 | `SRCH-07` | Search & ranking | Stage 2 | Unknown Risk ID is reported, not analysed | **SKIP** | Blocked by environment | 0.0 |
 | `SRCH-08` | Search & ranking | Stage 2 | Duplicate overlap warnings on a live shortlist | **SKIP** | Blocked by environment | 0.0 |
-| `REV-01` | Human review | Stage 3 | Decision log renders, rejections included | **PASS** | - | 0.4 |
-| `REV-02` | Human review | Stage 3 | Accepted queue renders | **PASS** | - | 0.4 |
-| `THR-01` | Threshold engine | Stage 4 | The five derivation steps are documented in order | **PASS** | - | 0.3 |
-| `THR-02` | Threshold engine | Stage 4 | Recorded proposals render with their derivation | **PASS** | - | 0.5 |
-| `THR-03` | Threshold engine | Stage 4 | Calculator is deterministic across runs | **PASS** | - | 0.6 |
+| `REV-01` | Human review | Stage 3 | Decision log renders, rejections included | **PASS** | - | 0.7 |
+| `REV-02` | Human review | Stage 3 | Accepted queue renders | **PASS** | - | 0.6 |
+| `THR-01` | Threshold engine | Stage 4 | The five derivation steps are documented in order | **PASS** | - | 0.5 |
+| `THR-02` | Threshold engine | Stage 4 | Recorded proposals render with their derivation | **PASS** | - | 0.6 |
+| `THR-03` | Threshold engine | Stage 4 | Calculator is deterministic across runs | **PASS** | - | 0.8 |
 | `THR-04` | Threshold engine | Stage 4 | Every computed band carries its arithmetic | **PASS** | - | 0.0 |
-| `THR-05` | Threshold engine | Stage 4 | An unresolved zero-tolerance classification is raised, not assumed | **PASS** | - | 0.8 |
+| `THR-05` | Threshold engine | Stage 4 | An unresolved zero-tolerance classification is raised, not assumed | **PASS** | - | 1.4 |
 | `THR-07` | Threshold engine | Stage 4 | The threshold record names its own gaps (NG-03) | **PASS** | - | 0.0 |
-| `THR-08` | Threshold engine | Stage 4 | Recorded thresholds are re-tested against current rules | **PASS** | - | 0.2 |
+| `THR-08` | Threshold engine | Stage 4 | Recorded thresholds are re-tested against current rules | **PASS** | - | 0.3 |
 | `THR-09` | Data foundation | Stage 2 | Indicators whose name contradicts their own bands are reported | **PASS** | - | 0.3 |
-| `THR-06` | Threshold engine | Stage 4 | Dry run records nothing and needs no terminal | **PASS** | - | 0.4 |
-| `TRK-01` | Live tracking | Stage 6 | Tracking table renders the whole chain | **PASS** | - | 0.4 |
-| `TRK-02` | Live tracking | Stage 6 | Impossible values refused, surprising ones allowed | **PASS** | - | 0.0 |
+| `THR-06` | Threshold engine | Stage 4 | Dry run records nothing and needs no terminal | **PASS** | - | 0.5 |
+| `TRK-01` | Live tracking | Stage 6 | Tracking table renders the whole chain | **PASS** | - | 0.5 |
+| `TRK-02` | Live tracking | Stage 6 | Impossible values refused, surprising ones allowed | **PASS** | - | 0.1 |
 | `TRK-03` | Live tracking | Stage 6 | Band evaluation, both directions and both boundaries | **PASS** | - | 0.0 |
 | `TRK-04` | Live tracking | Stage 6 | A value in an undescribed unit is UNKNOWN, not green | **PASS** | - | 0.0 |
-| `API-00` | REST API | Stage 9 | Server starts and answers | **PASS** | - | 1.2 |
+| `SO-01` | Sign-off | Stage 5 | The five approval gates are documented | **PASS** | - | 0.2 |
+| `SO-02` | Sign-off | Stage 5 | What is in force, waiting, and superseded is reportable | **PASS** | - | 0.3 |
+| `SO-03` | Sign-off | Stage 5 | At least one threshold is actually in force | **PASS** | - | 0.0 |
+| `SO-04` | Sign-off | Stage 5 | Every refusal names the gate it failed | **PASS** | - | 0.3 |
+| `BR-01` | Breach governance | Stage 6 | The breach register lists open items | **PASS** | - | 0.3 |
+| `BR-02` | Breach governance | Stage 6 | A scan raises a breach for every current Red | **PASS** | - | 0.5 |
+| `BR-03` | Breach governance | Stage 6 | The register states that it does not notify anyone | **PASS** | - | 0.0 |
+| `BR-04` | Breach governance | Stage 6 | A breach awaiting a 5x5 reassessment cannot be closed | **PASS** | - | 0.2 |
+| `API-00` | REST API | Stage 9 | Server starts and answers | **PASS** | - | 1.6 |
 | `API-01` | REST API | Stage 9 | Health reports every collaborator | **PASS** | - | 0.1 |
 | `API-02` | REST API | Stage 9 | Health reports the authentication mode | **PASS** | - | 0.1 |
 | `API-03` | REST API | Stage 9 | Project status | **PASS** | - | 0.0 |
-| `API-04` | REST API | Stage 9 | List the indicator library | **PASS** | - | 0.0 |
+| `API-04` | REST API | Stage 9 | List the indicator library | **PASS** | - | 0.1 |
 | `API-05` | REST API | Stage 9 | Filter by authoritative type | **PASS** | - | 0.1 |
 | `API-06` | REST API | Stage 9 | One indicator in full | **PASS** | - | 0.1 |
 | `API-07` | Resilience | Stage 9 | Unknown indicator id | **PASS** | - | 0.1 |
@@ -224,43 +237,43 @@ Scannable list. The full record for each — objective, command, expected, actua
 | `API-18` | REST API | Stage 9 | Record a measured value | **PASS** | - | 0.1 |
 | `API-19` | REST API | Stage 9 | Re-posting a period corrects it | **PASS** | - | 0.1 |
 | `API-20` | Resilience | Stage 6 | A negative count is refused | **PASS** | - | 0.1 |
-| `API-21` | Resilience | Stage 6 | A percentage above 100 is refused | **PASS** | - | 0.0 |
+| `API-21` | Resilience | Stage 6 | A percentage above 100 is refused | **PASS** | - | 0.1 |
 | `API-22` | Resilience | Stage 6 | Recording without a chosen threshold is refused | **PASS** | - | 0.1 |
-| `API-23` | REST API | Stage 9 | Observation history | **PASS** | - | 0.0 |
+| `API-23` | REST API | Stage 9 | Observation history | **PASS** | - | 0.1 |
 | `API-24` | REST API | Stage 9 | Tracking table | **PASS** | - | 0.1 |
 | `API-25` | Resilience | Stage 9 | Malformed request body is rejected at the boundary | **PASS** | - | 0.0 |
 | `API-26` | Resilience | Stage 9 | Out-of-range parameter is rejected | **PASS** | - | 0.0 |
 | `SEC-03` | Security | Stage 9 | No API key is rejected | **PASS** | - | 0.0 |
 | `SEC-04` | Security | Stage 9 | An unrecognised API key is rejected | **PASS** | - | 0.0 |
 | `SEC-05` | Security | Stage 9 | A valid key is accepted | **PASS** | - | 0.1 |
-| `SEC-06` | Security | Stage 9 | Health is reachable without a key | **PASS** | - | 0.0 |
+| `SEC-06` | Security | Stage 9 | Health is reachable without a key | **PASS** | - | 0.1 |
 | `SEC-07` | Security | Stage 9 | Writes are gated too | **PASS** | - | 0.0 |
 | `SEC-08` | Security | Stage 9 | Errors do not leak internals | **PASS** | - | 0.0 |
 | `SEC-09` | Security | Stage 9 | Every error carries a correlation id | **PASS** | - | 0.0 |
-| `SEC-11` | Security | Stage 9 | Model-backed routes are rate limited | **PASS** | - | 2.7 |
+| `SEC-11` | Security | Stage 9 | Model-backed routes are rate limited | **PASS** | - | 3.2 |
 | `SEC-12` | Security | Stage 9 | 429 carries Retry-After | **PASS** | - | 0.0 |
 | `SEC-13` | Security | Stage 9 | The limit is per principal | **PASS** | - | 0.0 |
-| `DB-01` | Database integrity | Stage 4 | CHECK constraints refuse uninterpretable conditions | **PASS** | - | 0.3 |
-| `DB-02` | Database integrity | Stage 4 | One current threshold per indicator, enforced by the DB | **PASS** | - | 0.3 |
-| `DB-03` | Database integrity | All | Schema inventory | **PASS** | - | 0.3 |
-| `DB-04` | Database integrity | Stages 3-4 | Working tables present and readable | **PASS** | - | 0.2 |
+| `DB-01` | Database integrity | Stage 4 | CHECK constraints refuse uninterpretable conditions | **PASS** | - | 0.2 |
+| `DB-02` | Database integrity | Stage 4 | One current threshold per indicator, enforced by the DB | **PASS** | - | 0.2 |
+| `DB-03` | Database integrity | All | Schema inventory | **PASS** | - | 0.2 |
+| `DB-04` | Database integrity | Stages 3-4 | Working tables present and readable | **PASS** | - | 0.3 |
 | `DB-05` | Database integrity | All | Idle-connection guard reconnects | **PASS** | - | 0.3 |
 | `GOV-04` | Governance controls | Stage 4 | AI recommends: a method code, never a number | **PASS** | - | 0.3 |
 | `GOV-05` | Governance controls | Stage 4 | Rules calculate: no model reference in the calculator | **PASS** | - | 0.1 |
 | `GOV-06` | Governance controls | Stage 4 | Data proves: every method refuses with no history | **PASS** | - | 0.1 |
 | `GOV-07` | Governance controls | Stage 4-5 | Humans approve: nothing is activated by the agent | **PASS** | - | 0.2 |
 | `GOV-08` | Governance controls | Stage 3 | Every decision stores the AI's own evidence | **PASS** | - | 0.2 |
-| `DEL-01` | Deliverables | - | Documentation PDFs build | **PASS** | - | 2.0 |
+| `DEL-01` | Deliverables | - | Documentation PDFs build | **PASS** | - | 2.7 |
 | `DEL-02` | Deliverables | - | Every PDF is present and non-trivial | **PASS** | - | 0.0 |
-| `DEL-03` | Deliverables | - | Implementation workbook builds | **PASS** | - | 1.9 |
+| `DEL-03` | Deliverables | - | Implementation workbook builds | **PASS** | - | 2.7 |
 | `DEL-04` | Deliverables | - | Workbook file written | **PASS** | - | 0.0 |
 | `DEL-05` | Deliverables | - | Source documents present | **PASS** | - | 0.0 |
-| `RES-01` | Resilience | - | A wrong database password fails fast and says so | **PASS** | - | 0.9 |
+| `RES-01` | Resilience | - | A wrong database password fails fast and says so | **PASS** | - | 1.2 |
 | `RES-02` | Resilience | Stage 6 | Deterministic commands work with no model key | **PASS** | - | 0.4 |
-| `RES-03` | Resilience | - | A missing model key is named by the health check | **PASS** | - | 0.4 |
+| `RES-03` | Resilience | - | A missing model key is named by the health check | **PASS** | - | 0.5 |
 | `RES-04` | Resilience | - | An unknown command produces usage, not a traceback | **PASS** | - | 0.1 |
 | `RES-05` | Resilience | Stage 0 | KRI_DB_NAME is honoured by the schema files | **PASS** | - | 0.2 |
-| `RES-06` | Resilience | Stage 0 | The loader is idempotent and re-runnable | **PASS** | - | 2.1 |
+| `RES-06` | Resilience | Stage 0 | The loader is idempotent and re-runnable | **PASS** | - | 2.6 |
 
 ---
 
@@ -285,7 +298,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -c 'import <every dependency>'` |
 | Expected result | all import |
 | Actual result | all import |
-| Duration | 1.23 s |
+| Duration | 5.58 s |
 | Evidence (output excerpt) | ok |
 
 #### `ENV-02` — All project modules import cleanly
@@ -300,9 +313,9 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Objective — why it matters | Catches circular imports and syntax errors on paths no test happens to touch |
 | Command / entry point | `import every .py in the tree` |
 | Expected result | no import errors |
-| Actual result | 86 modules, no errors |
-| Duration | 1.49 s |
-| Evidence (output excerpt) | MODULES 86 |
+| Actual result | 91 modules, no errors |
+| Duration | 5.97 s |
+| Evidence (output excerpt) | MODULES 91 |
 
 #### `ENV-03` — Configuration is read per construction, not frozen at import
 
@@ -317,7 +330,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `set INDICATOR_MIN_SCORE, re-read settings` |
 | Expected result | the new value is honoured |
 | Actual result | honoured |
-| Duration | 0.10 s |
+| Duration | 0.47 s |
 | Evidence (output excerpt) | A 55.0 B 70.0 |
 
 #### `ENV-04` — Health check reports every collaborator accurately
@@ -333,7 +346,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py doctor` |
 | Expected result | exit non-zero naming the model provider (it is rejecting our key in this environment) |
 | Actual result | exit 1, provider named in a [FAIL] line |
-| Duration | 0.79 s |
+| Duration | 2.51 s |
 | Evidence (output excerpt) | [FAIL] AI key is present but the provider REJECTED it or did not answer. \| Fix the [FAIL] lines above first. |
 | Notes | Provider unavailable in this run; doctor failing is correct |
 
@@ -350,8 +363,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py status` |
 | Expected result | exit 0, stages listed |
 | Actual result | exit 0, output as expected |
-| Duration | 0.11 s |
-| Evidence (output excerpt) | ress 1 pending 2 stage_7 pending Test It Properly (Weeks 10-11) pending 4 stage_8 pending Launch the Pilot (Weeks 11-12) pending 4 stage_9 in_progress Packaging & Handover (REST API, docs, deploy done 13 pending 2 (add -v for every task) |
+| Duration | 0.27 s |
+| Evidence (output excerpt) | ress 1 pending 1 stage_7 pending Test It Properly (Weeks 10-11) pending 4 stage_8 pending Launch the Pilot (Weeks 11-12) pending 4 stage_9 in_progress Packaging & Handover (REST API, docs, deploy done 19 pending 3 (add -v for every task) |
 
 ### Unit logic
 
@@ -369,9 +382,9 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Objective — why it matters | The deterministic core: if any of this regresses the system produces a confidently wrong governance figure that nothing downstream would notice |
 | Command / entry point | `python -m unittest discover -s tests` |
 | Expected result | all pass |
-| Actual result | 268 assertions, all passed |
-| Duration | 1.01 s |
-| Evidence (output excerpt) | Ran 268 tests in 0.046s |
+| Actual result | 300 assertions, all passed |
+| Duration | 3.92 s |
+| Evidence (output excerpt) | Ran 300 tests in 0.146s |
 
 #### `UNIT-01` — Threshold parser
 
@@ -386,8 +399,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -m unittest tests.test_threshold_parser` |
 | Expected result | all pass |
 | Actual result | 15 assertions, passed |
-| Duration | 0.09 s |
-| Evidence (output excerpt) | Ran 15 tests in 0.002s |
+| Duration | 0.34 s |
+| Evidence (output excerpt) | Ran 15 tests in 0.004s |
 
 #### `UNIT-02` — Statistical calculator
 
@@ -402,8 +415,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -m unittest tests.test_calculator` |
 | Expected result | all pass |
 | Actual result | 16 assertions, passed |
-| Duration | 0.10 s |
-| Evidence (output excerpt) | Ran 16 tests in 0.001s |
+| Duration | 0.28 s |
+| Evidence (output excerpt) | Ran 16 tests in 0.002s |
 
 #### `UNIT-03` — Threshold validation
 
@@ -418,8 +431,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -m unittest tests.test_validate` |
 | Expected result | all pass |
 | Actual result | 24 assertions, passed |
-| Duration | 0.10 s |
-| Evidence (output excerpt) | Ran 24 tests in 0.003s |
+| Duration | 0.24 s |
+| Evidence (output excerpt) | Ran 24 tests in 0.007s |
 
 #### `UNIT-04` — Band evaluation
 
@@ -434,7 +447,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -m unittest tests.test_evaluate` |
 | Expected result | all pass |
 | Actual result | 17 assertions, passed |
-| Duration | 0.09 s |
+| Duration | 0.25 s |
 | Evidence (output excerpt) | Ran 17 tests in 0.001s |
 
 #### `UNIT-05` — Route detection
@@ -450,8 +463,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -m unittest tests.test_binding` |
 | Expected result | all pass |
 | Actual result | 33 assertions, passed |
-| Duration | 0.09 s |
-| Evidence (output excerpt) | Ran 33 tests in 0.002s |
+| Duration | 0.18 s |
+| Evidence (output excerpt) | Ran 33 tests in 0.004s |
 
 #### `UNIT-06` — Quality bar and type conflicts
 
@@ -466,7 +479,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -m unittest tests.test_search_quality` |
 | Expected result | all pass |
 | Actual result | 20 assertions, passed |
-| Duration | 0.32 s |
+| Duration | 0.49 s |
 | Evidence (output excerpt) | Ran 20 tests in 0.001s |
 
 #### `UNIT-07` — Duplicate nomination and caching
@@ -482,7 +495,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -m unittest tests.test_dedupe` |
 | Expected result | all pass |
 | Actual result | 20 assertions, passed |
-| Duration | 0.31 s |
+| Duration | 0.40 s |
 | Evidence (output excerpt) | Ran 20 tests in 0.002s |
 
 #### `UNIT-08` — IDF text similarity
@@ -498,7 +511,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -m unittest tests.test_textsim` |
 | Expected result | all pass |
 | Actual result | 19 assertions, passed |
-| Duration | 0.09 s |
+| Duration | 0.11 s |
 | Evidence (output excerpt) | Ran 19 tests in 0.001s |
 
 #### `UNIT-09` — Model output sanitising
@@ -514,8 +527,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -m unittest tests.test_recommend` |
 | Expected result | all pass |
 | Actual result | 13 assertions, passed |
-| Duration | 0.28 s |
-| Evidence (output excerpt) | Ran 13 tests in 0.000s |
+| Duration | 0.32 s |
+| Evidence (output excerpt) | Ran 13 tests in 0.001s |
 
 #### `UNIT-10` — Observation bounds
 
@@ -530,8 +543,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -m unittest tests.test_observations` |
 | Expected result | all pass |
 | Actual result | 16 assertions, passed |
-| Duration | 0.09 s |
-| Evidence (output excerpt) | Ran 16 tests in 0.000s |
+| Duration | 0.11 s |
+| Evidence (output excerpt) | Ran 16 tests in 0.001s |
 
 #### `UNIT-11` — Schema retargeting
 
@@ -546,7 +559,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -m unittest tests.test_run_sql` |
 | Expected result | all pass |
 | Actual result | 16 assertions, passed |
-| Duration | 0.19 s |
+| Duration | 0.24 s |
 | Evidence (output excerpt) | Ran 16 tests in 0.001s |
 
 #### `UNIT-12` — API auth and attribution
@@ -562,8 +575,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -m unittest tests.test_security` |
 | Expected result | all pass |
 | Actual result | 25 assertions, passed |
-| Duration | 0.96 s |
-| Evidence (output excerpt) | Ran 25 tests in 0.027s |
+| Duration | 1.31 s |
+| Evidence (output excerpt) | Ran 25 tests in 0.035s |
 
 ### Data foundation
 
@@ -582,7 +595,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -m stage0_data.verify` |
 | Expected result | exit 0 and [OK] verdict |
 | Actual result | exit 0, verdict OK |
-| Duration | 0.22 s |
+| Duration | 0.34 s |
 | Evidence (output excerpt) | [OK] Row counts match the source workbook and no placeholder is marked confirmed. |
 
 #### `DATA-02` — Row counts match the source workbook
@@ -662,7 +675,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py dq` |
 | Expected result | exit 0, conflicts listed |
 | Actual result | exit 0, output as expected |
-| Duration | 0.32 s |
+| Duration | 0.45 s |
 | Evidence (output excerpt) | KRI-008 lower_is_better higher_is_better -; days beyond policy or high The bands are what gets evaluated, so they are authoritative. Every report of these indicators must show the band's own metric label rather than the indicator name, or the number reads as the opposite of what  |
 
 #### `THR-09` — Indicators whose name contradicts their own bands are reported
@@ -678,7 +691,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py dq` |
 | Expected result | a direction-conflict report is produced |
 | Actual result | reported |
-| Duration | 0.30 s |
+| Duration | 0.31 s |
 | Evidence (output excerpt) | KRI-008 lower_is_better higher_is_better -; days beyond policy or high The bands are what gets evaluated, so they are authoritative. Every report of these indicators must show the band's own metric label rather than the indicator name, or the number reads as the opposite of what  |
 
 ### Search & ranking
@@ -698,7 +711,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `recommend_indicators() with a fake model returning a bad id` |
 | Expected result | the fabricated id is dropped and reported in hallucinated_ids_dropped |
 | Actual result | dropped and reported |
-| Duration | 0.36 s |
+| Duration | 0.58 s |
 | Evidence (output excerpt) | IDS ['IAM-KRI-001'] DROPPED ['HACKED-KRI-001'] FABRICATED_SURVIVED False |
 | Notes | Covers the SEC-10 control when the live provider is unavailable |
 
@@ -847,7 +860,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py log` |
 | Expected result | exit 0 |
 | Actual result | exit 0, output as expected |
-| Duration | 0.37 s |
+| Duration | 0.73 s |
 | Evidence (output excerpt) | M-KRI-008 Revocation actions overdue a 2026-08-05 15:11 RS-20260805-003 accepted recommended 95.00 IAM-RAI-020 Third-party accounts past ex 30 decision(s). Exported: C:\Users\ZAINAB\OneDrive - National University of Sciences & Technology\Bm\UC-33\UC-33-code\exports\stage3_review_ |
 
 #### `REV-02` — Accepted queue renders
@@ -863,7 +876,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py forward` |
 | Expected result | exit 0 |
 | Actual result | exit 0, output as expected |
-| Duration | 0.39 s |
+| Duration | 0.59 s |
 | Evidence (output excerpt) | isk : (free text) - vendors keep having access after their contract ends accepted: RS-20260805-003 by Zainab on 2026-08-05 15:11 (AI score 95.00) note : accepted basis : SLA \| threshold text starts as: Green: 0 privileged or critical expired accounts \| A 16 indicator(s) queued. |
 
 ### Threshold engine
@@ -883,7 +896,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py thresholds --explain` |
 | Expected result | exit 0, all five steps in order |
 | Actual result | exit 0, output as expected |
-| Duration | 0.33 s |
+| Duration | 0.49 s |
 | Evidence (output excerpt) | , conditions no machine can evaluate, and above all ZERO-TOLERANCE DILUTION - an amber band creeping onto an indicator where one event must be red. A FAIL is recorded as 'blocked', never as a proposal. Nothing here activates anything. Every output is a PROPOSAL for Stage 5 sign-o |
 
 #### `THR-02` — Recorded proposals render with their derivation
@@ -899,8 +912,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py thresholds --list` |
 | Expected result | exit 0 |
 | Actual result | exit 0, output as expected |
-| Duration | 0.46 s |
-| Evidence (output excerpt) | proposed 15 statistical proposed 1 zero_tolerance blocked 1 blocked blocked 2 binding withdrawn 1 Exported: C:\Users\ZAINAB\OneDrive - National University of Sciences & Technology\Bm\UC-33\UC-33-code\exports\stage4_threshold_proposals.csv |
+| Duration | 0.62 s |
+| Evidence (output excerpt) | proposed 17 statistical proposed 2 zero_tolerance blocked 1 blocked blocked 2 binding withdrawn 1 Exported: C:\Users\ZAINAB\OneDrive - National University of Sciences & Technology\Bm\UC-33\UC-33-code\exports\stage4_threshold_proposals.csv |
 
 #### `THR-03` — Calculator is deterministic across runs
 
@@ -915,7 +928,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py thresholds --demo-calc (twice)` |
 | Expected result | identical output both times |
 | Actual result | identical |
-| Duration | 0.64 s |
+| Duration | 0.77 s |
 | Evidence (output excerpt) | N >= 17.6 count supplied series AMBER > 13.5 and <= 17.6 count supplied series RED <= 13.5 count supplied series Same inputs always give the same output - re-run it and check. |
 
 #### `THR-04` — Every computed band carries its arithmetic
@@ -947,7 +960,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py thresholds --indicator IAM-KRI-002 --dry-run` |
 | Expected result | the unresolved classification is reported with its evidence |
 | Actual result | reported |
-| Duration | 0.77 s |
+| Duration | 1.41 s |
 | Evidence (output excerpt) | _observation holds 0 row(s) for this indicator. Populating it is Stage 6 (Turn On Live Tracking). No threshold is proposed rather than one computed from too little data or invented. ==================================================================================== DRY RUN - not |
 | Notes | The dilution FAIL on a CONFIRMED classification is asserted in the unit suite |
 
@@ -980,8 +993,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py revalidate` |
 | Expected result | every current threshold is re-tested and any that now fail are named |
 | Actual result | re-tested |
-| Duration | 0.23 s |
-| Evidence (output excerpt) | zero tolerance: recorded as True, now False (nominated, awaiting an owner decision) TP-20260807-003 SOC-KRI-006 warnings -> warnings ok TP-20260807-002 IAM-KRI-008 warnings -> warnings ok zero tolerance: recorded as True, now False Every current threshold still passes. |
+| Duration | 0.28 s |
+| Evidence (output excerpt) | 0260810-001 IAM-KRI-007 warnings -> warnings ok zero tolerance: recorded as True, now False (nominated, awaiting an owner decision) TP-20260807-002 IAM-KRI-008 warnings -> warnings ok zero tolerance: recorded as True, now False Every current threshold still passes. |
 
 #### `THR-06` — Dry run records nothing and needs no terminal
 
@@ -996,7 +1009,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py thresholds --indicator ... --dry-run` |
 | Expected result | exit 0, proposal count unchanged, no name prompt |
 | Actual result | exit 0, proposals 0->0, no prompt |
-| Duration | 0.36 s |
+| Duration | 0.53 s |
 | Evidence (output excerpt) | dual risk rating; Second-line reviewer - independent challenge; Recalibration / next review date. Until these are supplied this is a partial recommendation, not an auditable record. ==================================================================================== DRY RUN - not |
 
 ### Live tracking
@@ -1016,8 +1029,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py track` |
 | Expected result | exit 0 |
 | Actual result | exit 0, output as expected |
-| Duration | 0.37 s |
-| Evidence (output excerpt) | h history to re-base on a 3-period mean now SAE-KRI-006 0 recorded 3 more observation(s) before a 3-period mean can replace the hand-entered threshold Exported: C:\Users\ZAINAB\OneDrive - National University of Sciences & Technology\Bm\UC-33\UC-33-code\exports\stage6_tracking_tab |
+| Duration | 0.46 s |
+| Evidence (output excerpt) | 4 recorded statistical threshold in use SAE-KRI-006 0 recorded 3 more observation(s) before a 3-period mean can replace the hand-entered threshold Exported: C:\Users\ZAINAB\OneDrive - National University of Sciences & Technology\Bm\UC-33\UC-33-code\exports\stage6_tracking_table.c |
 
 #### `TRK-02` — Impossible values refused, surprising ones allowed
 
@@ -1032,7 +1045,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `check_value across 11 cases` |
 | Expected result | negatives, out-of-range percentages, NaN and text refused; real outliers allowed |
 | Actual result | all 11 cases correct |
-| Duration | 0.03 s |
+| Duration | 0.05 s |
 | Evidence (output excerpt) | BAD [] |
 
 #### `TRK-03` — Band evaluation, both directions and both boundaries
@@ -1084,7 +1097,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -m uvicorn api.app:app --port 8099` |
 | Expected result | health responds |
 | Actual result | responding |
-| Duration | 1.18 s |
+| Duration | 1.65 s |
 
 #### `API-01` — Health reports every collaborator
 
@@ -1115,7 +1128,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/health` |
 | Expected result | HTTP 200 |
 | Actual result | HTTP 200 - authentication check present and enabled |
-| Duration | 0.08 s |
+| Duration | 0.09 s |
 | Evidence (output excerpt) | {"status": "ok", "version": "1.0.0", "model": "anthropic/claude-sonnet-4.5", "checks": [{"name": "llm_api_key", "ok": true, "detail": "configured, model anthropic/claude-sonnet-4.5"}, {"name": "authentication", "ok": true, "detail": "API key required, 2 principal(s) configured"}, |
 
 #### `API-03` — Project status
@@ -1131,8 +1144,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/status` |
 | Expected result | HTTP 200 |
 | Actual result | HTTP 200 |
-| Duration | 0.00 s |
-| Evidence (output excerpt) | {"project": "AI Agent for Indicator Identification & Threshold Recommendation", "core_principle": "AI recommends. Rules calculate. Data proves. Humans approve.", "last_updated": "2026-08-19", "tasks_done": 41, "tasks_total": 67, "stages": [{"id": "stage_0", "name": "Data Foundati |
+| Duration | 0.03 s |
+| Evidence (output excerpt) | {"project": "AI Agent for Indicator Identification & Threshold Recommendation", "core_principle": "AI recommends. Rules calculate. Data proves. Humans approve.", "last_updated": "2026-08-27", "tasks_done": 50, "tasks_total": 74, "stages": [{"id": "stage_0", "name": "Data Foundati |
 
 #### `API-04` — List the indicator library
 
@@ -1147,7 +1160,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/indicators` |
 | Expected result | HTTP 200 |
 | Actual result | HTTP 200 - 80 indicators |
-| Duration | 0.04 s |
+| Duration | 0.09 s |
 | Evidence (output excerpt) | [{"indicator_id": "IAM-KRI-001", "name": "Terminated users with active access after SLA", "indicator_type": "KRI", "departments": "Identity & Access Management; Security Operations Centre & Monitoring", "unit": "Percentage", "frequency": "Daily / Weekly", "id_type_conflict": fals |
 
 #### `API-05` — Filter by authoritative type
@@ -1163,7 +1176,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/indicators?indicator_type=RAI` |
 | Expected result | HTTP 200 |
 | Actual result | HTTP 200 - 6 rows, all RAI by column |
-| Duration | 0.05 s |
+| Duration | 0.07 s |
 | Evidence (output excerpt) | [{"indicator_id": "SAE-KRI-006", "name": "Firewall rules lacking owner or recertification", "indicator_type": "RAI", "departments": "Identity & Access Management; Security Architecture & Engineering; Security Operations Centre & Monitoring", "unit": "Percentage", "frequency": "Qu |
 
 #### `API-06` — One indicator in full
@@ -1179,7 +1192,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/indicators/IAM-KRI-001` |
 | Expected result | HTTP 200 |
 | Actual result | HTTP 200 - returned with 4 threshold rule(s) |
-| Duration | 0.06 s |
+| Duration | 0.08 s |
 | Evidence (output excerpt) | {"indicator_id": "IAM-KRI-001", "name": "Terminated users with active access after SLA", "indicator_type": "KRI", "departments": "Identity & Access Management; Security Operations Centre & Monitoring", "unit": "Percentage", "frequency": "Daily / Weekly", "id_type_conflict": false |
 
 #### `API-08` — ID/type conflict report
@@ -1195,7 +1208,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/data-quality/id-type-conflicts` |
 | Expected result | HTTP 200 |
 | Actual result | HTTP 200 - 43 of 80 indicators conflict |
-| Duration | 0.08 s |
+| Duration | 0.09 s |
 | Evidence (output excerpt) | {"indicators_checked": 80, "conflicts": 43, "clean": 37, "breakdown": {"KRI in id -> actually KCI": 31, "RAI in id -> actually KCI": 6, "KRI in id -> actually RAI": 6}, "rule": "Indicator TYPE is taken from the indicator_type column, which is authoritative. The middle segment of  |
 
 #### `API-09` — Stored duplicate verdicts
@@ -1211,7 +1224,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/duplicates` |
 | Expected result | HTTP 200 |
 | Actual result | HTTP 200 |
-| Duration | 0.03 s |
+| Duration | 0.01 s |
 | Evidence (output excerpt) | {"indicators": 0, "pairs_possible": 0, "pairs_nominated": 16, "threshold": 0.0, "adjudicated": true, "verdicts": {"DISTINCT": 11, "DUPLICATE": 2, "OVERLAPPING": 3}, "distribution": {}, "pairs_dropped_by_cap": 0, "pairs": [{"verdict": "DISTINCT", "similarity": 0.0, "indicator_a":  |
 
 #### `API-10` — Search ranks the library against a risk
@@ -1291,7 +1304,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/reviews/decisions` |
 | Expected result | HTTP 200 |
 | Actual result | HTTP 200 |
-| Duration | 0.06 s |
+| Duration | 0.07 s |
 | Evidence (output excerpt) | [{"decided_at": "2026-08-17T17:22:21", "session_id": "RS-20260817-005", "reviewer": "Zainab Athar BenchMatrix", "risk_id": null, "risk_input": "The user keeps access to previous accounts despite the change of roles", "indicator_id": "IAM-KRI-007", "name": "Access reviews overdue  |
 
 #### `API-15` — Accepted queue over HTTP
@@ -1307,7 +1320,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/reviews/accepted` |
 | Expected result | HTTP 200 |
 | Actual result | HTTP 200 |
-| Duration | 0.05 s |
+| Duration | 0.08 s |
 | Evidence (output excerpt) | [{"session_id": "RS-20260817-005", "reviewer": "Zainab Athar BenchMatrix", "risk_id": null, "risk_input": "The user keeps access to previous accounts despite the change of roles", "indicator_id": "IAM-KRI-007", "name": "Access reviews overdue or incomplete", "indicator_type": "KC |
 
 #### `API-16` — Threshold options with computed numbers
@@ -1323,7 +1336,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/thresholds/options/IAM-RAI-020` |
 | Expected result | HTTP 200 |
 | Actual result | HTTP 200 - route=binding, 2 option(s) |
-| Duration | 0.07 s |
+| Duration | 0.08 s |
 | Evidence (output excerpt) | {"indicator_id": "IAM-RAI-020", "name": "Third-party accounts past expiry", "route": "binding", "direction": "lower_is_better", "binding_source": "contract_sla", "binding_note": "threshold_basis = 'SLA' -> the figure is set outside this process [threshold_basis is an UNCONFIRMED  |
 
 #### `API-17` — Thresholds chosen so far
@@ -1339,7 +1352,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/thresholds` |
 | Expected result | HTTP 200 |
 | Actual result | HTTP 200 |
-| Duration | 0.09 s |
+| Duration | 0.07 s |
 | Evidence (output excerpt) | [{"proposal_id": "TP-20260810-003", "indicator_id": "IAM-KRI-001", "name": "Terminated users with active access after SLA", "risk_id": null, "route": "binding", "method_code": "adopt_binding_rule", "method_source": "rule", "direction": "lower_is_better", "binding_source": "contra |
 
 #### `API-18` — Record a measured value
@@ -1355,7 +1368,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `POST /api/observations` |
 | Expected result | HTTP 201 |
 | Actual result | HTTP 201 - evaluated to red |
-| Duration | 0.09 s |
+| Duration | 0.08 s |
 | Evidence (output excerpt) | {"indicator_id": "IAM-RAI-020", "period_end": "2026-08-31", "value": "3", "unit": "count", "band": "red", "explanation": "3 satisfies red (> 1 count) [non-privileged expired account] +1 condition(s) still need a human check", "next_due": "2026-09-07", "observations_recorded": 3,  |
 
 #### `API-19` — Re-posting a period corrects it
@@ -1371,7 +1384,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `POST /api/observations` |
 | Expected result | HTTP 201 |
 | Actual result | HTTP 201 |
-| Duration | 0.08 s |
+| Duration | 0.09 s |
 | Evidence (output excerpt) | {"indicator_id": "IAM-RAI-020", "period_end": "2026-08-31", "value": "4", "unit": "count", "band": "red", "explanation": "4 satisfies red (> 1 count) [non-privileged expired account] +1 condition(s) still need a human check", "next_due": "2026-09-07", "observations_recorded": 3,  |
 
 #### `API-23` — Observation history
@@ -1387,7 +1400,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/observations/IAM-RAI-020` |
 | Expected result | HTTP 200 |
 | Actual result | HTTP 200 |
-| Duration | 0.04 s |
+| Duration | 0.06 s |
 | Evidence (output excerpt) | [{"period_end": "2026-08-10", "value": "3.0000", "unit": "count", "source": "API test", "is_estimate": false, "band": "red"}, {"period_end": "2026-08-17", "value": "3.0000", "unit": "count", "source": "IAM dashboard", "is_estimate": false, "band": "red"}, {"period_end": "2026-08- |
 
 #### `API-24` — Tracking table
@@ -1403,8 +1416,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/tracking` |
 | Expected result | HTTP 200 |
 | Actual result | HTTP 200 |
-| Duration | 0.06 s |
-| Evidence (output excerpt) | {"tracked": 6, "counts": {"red": 1, "amber": 4, "UNKNOWN": 1}, "indicators": [{"risk_id": null, "indicator_id": "IAM-RAI-020", "name": "Third-party accounts past expiry", "proposal_id": "TP-20260824-003", "route": "binding", "method_code": "adopt_binding_rule", "direction": "lowe |
+| Duration | 0.09 s |
+| Evidence (output excerpt) | {"tracked": 6, "counts": {"red": 1, "amber": 3, "green": 1, "UNKNOWN": 1}, "indicators": [{"risk_id": null, "indicator_id": "IAM-RAI-020", "name": "Third-party accounts past expiry", "proposal_id": "TP-20260827-003", "route": "binding", "method_code": "adopt_binding_rule", "direc |
 
 ### Security
 
@@ -1456,7 +1469,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Expected result | recorded as qa.alpha |
 | Actual result | recorded as 'qa.alpha' |
 | Duration | 0.11 s |
-| Evidence (output excerpt) | {"proposal_id": "TP-20260824-003", "indicator_id": "IAM-RAI-020", "name": "Third-party accounts past expiry", "risk_id": null, "route": "binding", "method_code": "adopt_binding_rule", "method_source": |
+| Evidence (output excerpt) | {"proposal_id": "TP-20260827-003", "indicator_id": "IAM-RAI-020", "name": "Third-party accounts past expiry", "risk_id": null, "route": "binding", "method_code": "adopt_binding_rule", "method_source": |
 
 #### `SEC-03` — No API key is rejected
 
@@ -1471,8 +1484,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/indicators` |
 | Expected result | HTTP 401 |
 | Actual result | HTTP 401 - 401 with WWW-Authenticate: X-API-Key |
-| Duration | 0.00 s |
-| Evidence (output excerpt) | {"error": {"code": "unauthorised", "message": "A valid X-API-Key header is required for this endpoint.", "details": null, "request_id": "bebda4a7d2ca"}} |
+| Duration | 0.01 s |
+| Evidence (output excerpt) | {"error": {"code": "unauthorised", "message": "A valid X-API-Key header is required for this endpoint.", "details": null, "request_id": "ac288b1d84a6"}} |
 
 #### `SEC-04` — An unrecognised API key is rejected
 
@@ -1487,8 +1500,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/indicators` |
 | Expected result | HTTP 401 |
 | Actual result | HTTP 401 - 401, key absent from the response body |
-| Duration | 0.00 s |
-| Evidence (output excerpt) | {"error": {"code": "unauthorised", "message": "A valid X-API-Key header is required for this endpoint.", "details": null, "request_id": "110a149e66a4"}} |
+| Duration | 0.02 s |
+| Evidence (output excerpt) | {"error": {"code": "unauthorised", "message": "A valid X-API-Key header is required for this endpoint.", "details": null, "request_id": "7197d4cc2243"}} |
 
 #### `SEC-05` — A valid key is accepted
 
@@ -1503,7 +1516,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/indicators` |
 | Expected result | HTTP 200 |
 | Actual result | HTTP 200 |
-| Duration | 0.07 s |
+| Duration | 0.05 s |
 | Evidence (output excerpt) | [{"indicator_id": "IAM-KRI-001", "name": "Terminated users with active access after SLA", "indicator_type": "KRI", "departments": "Identity & Access Management; Security Operations Centre & Monitoring", "unit": "Percentage", "frequency": "Daily / Weekly", "id_type_conflict": fals |
 
 #### `SEC-06` — Health is reachable without a key
@@ -1519,7 +1532,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/health` |
 | Expected result | HTTP 200 |
 | Actual result | HTTP 200 |
-| Duration | 0.04 s |
+| Duration | 0.08 s |
 | Evidence (output excerpt) | {"status": "ok", "version": "1.0.0", "model": "anthropic/claude-sonnet-4.5", "checks": [{"name": "llm_api_key", "ok": true, "detail": "configured, model anthropic/claude-sonnet-4.5"}, {"name": "authentication", "ok": true, "detail": "API key required, 2 principal(s) configured"}, |
 
 #### `SEC-07` — Writes are gated too
@@ -1535,8 +1548,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `POST /api/observations` |
 | Expected result | HTTP 401 |
 | Actual result | HTTP 401 |
-| Duration | 0.00 s |
-| Evidence (output excerpt) | {"error": {"code": "unauthorised", "message": "A valid X-API-Key header is required for this endpoint.", "details": null, "request_id": "57386e731bdc"}} |
+| Duration | 0.02 s |
+| Evidence (output excerpt) | {"error": {"code": "unauthorised", "message": "A valid X-API-Key header is required for this endpoint.", "details": null, "request_id": "02e086c5cd9b"}} |
 
 #### `SEC-08` — Errors do not leak internals
 
@@ -1552,7 +1565,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Expected result | no traceback, SQL, path or credential in the body |
 | Actual result | clean |
 | Duration | 0.00 s |
-| Evidence (output excerpt) | {"error": {"code": "not_found", "message": "Indicator NOPE-KRI-999 does not exist.", "details": null, "request_id": "48c94f87f9b0"}} |
+| Evidence (output excerpt) | {"error": {"code": "not_found", "message": "Indicator NOPE-KRI-999 does not exist.", "details": null, "request_id": "72a27bb20ac4"}} |
 
 #### `SEC-09` — Every error carries a correlation id
 
@@ -1568,7 +1581,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Expected result | x-request-id header present |
 | Actual result | present |
 | Duration | 0.00 s |
-| Evidence (output excerpt) | {'date': 'Mon, 24 Aug 2026 06:07:29 GMT', 'server': 'uvicorn', 'x-request-id': '41094fd08249', 'content-length': '124', 'content-type': 'application/json', 'connection': 'close'} |
+| Evidence (output excerpt) | {'date': 'Thu, 27 Aug 2026 09:08:53 GMT', 'server': 'uvicorn', 'x-request-id': '86a987a1c178', 'content-length': '124', 'content-type': 'application/json', 'connection': 'close'} |
 
 #### `SEC-11` — Model-backed routes are rate limited
 
@@ -1583,7 +1596,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `POST /api/duplicates/scan x32 as one principal` |
 | Expected result | 429 once the per-principal limit is reached |
 | Actual result | 30 x 200 then 429 |
-| Duration | 2.70 s |
+| Duration | 3.18 s |
 | Evidence (output excerpt) | codes: [200, 200, 200, 200, 200, 429] |
 
 #### `SEC-12` — 429 carries Retry-After
@@ -1598,9 +1611,9 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Objective — why it matters | Without it a client has no way to back off correctly |
 | Command / entry point | `POST the same route once more` |
 | Expected result | Retry-After header present |
-| Actual result | Retry-After: 58 |
+| Actual result | Retry-After: 57 |
 | Duration | 0.00 s |
-| Evidence (output excerpt) | {'date': 'Mon, 24 Aug 2026 06:07:32 GMT', 'server': 'uvicorn', 'x-request-id': 'e2b630501faa', 'retry-after': '58', 'content-length': '161', 'content- |
+| Evidence (output excerpt) | {'date': 'Thu, 27 Aug 2026 09:08:56 GMT', 'server': 'uvicorn', 'x-request-id': '6fe595c00b26', 'retry-after': '57', 'content-length': '161', 'content- |
 
 #### `SEC-13` — The limit is per principal
 
@@ -1634,7 +1647,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `4 malformed and 2 legitimate INSERTs (all rolled back)` |
 | Expected result | 4 refused, 2 accepted |
 | Actual result | REFUSED 4 ACCEPTED_GOOD 2 |
-| Duration | 0.26 s |
+| Duration | 0.23 s |
 | Evidence (output excerpt) | REFUSED 4 ACCEPTED_GOOD 2 |
 
 #### `DB-02` — One current threshold per indicator, enforced by the DB
@@ -1650,7 +1663,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `attempt a second chosen=1 row for an indicator that already has one` |
 | Expected result | refused by a UNIQUE constraint, and no duplicate groups exist |
 | Actual result | refused, no duplicates |
-| Duration | 0.35 s |
+| Duration | 0.24 s |
 | Evidence (output excerpt) | CURRENT_COUNT 1 SECOND_CURRENT_REFUSED DataError DUPLICATE_GROUPS 0 |
 
 #### `DB-03` — Schema inventory
@@ -1665,9 +1678,9 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Objective — why it matters | Confirms the constraints and relationships the application relies on are present in the live database, not only in the .sql files |
 | Command / entry point | `query information_schema` |
 | Expected result | tables, foreign keys and CHECK constraints present |
-| Actual result | 15 tables, 12 FKs, 3 CHECKs |
-| Duration | 0.31 s |
-| Evidence (output excerpt) | CHECKS 3 FKS 12 TABLES 15 |
+| Actual result | 17 tables, 12 FKs, 3 CHECKs |
+| Duration | 0.24 s |
+| Evidence (output excerpt) | CHECKS 3 FKS 12 TABLES 17 |
 
 #### `DB-04` — Working tables present and readable
 
@@ -1681,9 +1694,9 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Objective — why it matters | The review and threshold tables are additive and must never be dropped; this confirms they exist and hold the recorded history |
 | Command / entry point | `tables_ready() plus row counts` |
 | Expected result | both ready, history readable |
-| Actual result | REVIEW_READY True THRESHOLD_READY True DECISIONS 30 QUEUED 16 PROPOSALS 21 |
-| Duration | 0.24 s |
-| Evidence (output excerpt) | REVIEW_READY True THRESHOLD_READY True DECISIONS 30 QUEUED 16 PROPOSALS 21 |
+| Actual result | REVIEW_READY True THRESHOLD_READY True DECISIONS 30 QUEUED 16 PROPOSALS 24 |
+| Duration | 0.30 s |
+| Evidence (output excerpt) | REVIEW_READY True THRESHOLD_READY True DECISIONS 30 QUEUED 16 PROPOSALS 24 |
 
 #### `DB-05` — Idle-connection guard reconnects
 
@@ -1698,7 +1711,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `core.db.ensure_alive() then a query` |
 | Expected result | connection usable |
 | Actual result | usable |
-| Duration | 0.28 s |
+| Duration | 0.27 s |
 | Evidence (output excerpt) | PING 1 |
 
 ### Governance controls
@@ -1734,8 +1747,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `POST /api/thresholds/calculate` |
 | Expected result | HTTP 422 |
 | Actual result | HTTP 422 |
-| Duration | 0.00 s |
-| Evidence (output excerpt) | {"error": {"code": "validation_error", "message": "method 'mean_sd_12m' needs at least 12 observation(s), got 3", "details": {"method_code": "mean_sd_12m", "supplied": 3, "needed": 12}, "request_id": "883042f7fbd9"}} |
+| Duration | 0.01 s |
+| Evidence (output excerpt) | {"error": {"code": "validation_error", "message": "method 'mean_sd_12m' needs at least 12 observation(s), got 3", "details": {"method_code": "mean_sd_12m", "supplied": 3, "needed": 12}, "request_id": "befa6a10d71a"}} |
 
 #### `GOV-03` — The model cannot be asked for a number
 
@@ -1782,7 +1795,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `inspect calculator.py for any model reference` |
 | Expected result | no model reference |
 | Actual result | none found |
-| Duration | 0.07 s |
+| Duration | 0.09 s |
 | Evidence (output excerpt) | AI_REFERENCES [] |
 
 #### `GOV-06` — Data proves: every method refuses with no history
@@ -1814,7 +1827,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `distinct status values in threshold_proposal` |
 | Expected result | no active or approved status exists |
 | Actual result | STATUSES ['blocked', 'proposed', 'withdrawn'] ANY_ACTIVE False |
-| Duration | 0.25 s |
+| Duration | 0.24 s |
 | Evidence (output excerpt) | STATUSES ['blocked', 'proposed', 'withdrawn'] ANY_ACTIVE False |
 
 #### `GOV-08` — Every decision stores the AI's own evidence
@@ -1830,7 +1843,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `count decisions carrying an ai_score snapshot` |
 | Expected result | every decision has a snapshot |
 | Actual result | DECISIONS 30 WITH_SNAPSHOT 30 |
-| Duration | 0.21 s |
+| Duration | 0.24 s |
 | Evidence (output excerpt) | DECISIONS 30 WITH_SNAPSHOT 30 |
 
 ### Deliverables
@@ -1850,8 +1863,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py pdfs` |
 | Expected result | exit 0, PDFs written |
 | Actual result | exit 0, output as expected |
-| Duration | 1.96 s |
-| Evidence (output excerpt) | IMPLEMENTATION.pdf 63 KB API.pdf 22 KB RUNBOOK.pdf 25 KB CODE_REVIEW_RESPONSE.pdf 35 KB COMMANDS.pdf 36 KB TEST_SUMMARY.pdf 14 KB TEST_RESULTS.pdf 163 KB 7 PDF(s) in Docs\pdf |
+| Duration | 2.66 s |
+| Evidence (output excerpt) | IMPLEMENTATION.pdf 63 KB API.pdf 22 KB RUNBOOK.pdf 25 KB CODE_REVIEW_RESPONSE.pdf 35 KB COMMANDS.pdf 37 KB TEST_SUMMARY.pdf 14 KB TEST_RESULTS.pdf 174 KB 7 PDF(s) in Docs\pdf |
 
 #### `DEL-02` — Every PDF is present and non-trivial
 
@@ -1865,7 +1878,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Objective — why it matters | A PDF that renders as an empty page is worse than a missing one - it looks done |
 | Command / entry point | `inspect Docs/pdf` |
 | Expected result | each PDF present and over 10 KB |
-| Actual result | API.pdf 22KB, CODE_REVIEW_RESPONSE.pdf 35KB, COMMANDS.pdf 36KB, IMPLEMENTATION.pdf 63KB, RUNBOOK.pdf 24KB, TEST_RESULTS.pdf 162KB, TEST_SUMMARY.pdf 13KB |
+| Actual result | API.pdf 22KB, CODE_REVIEW_RESPONSE.pdf 35KB, COMMANDS.pdf 36KB, IMPLEMENTATION.pdf 63KB, RUNBOOK.pdf 25KB, TEST_RESULTS.pdf 174KB, TEST_SUMMARY.pdf 13KB |
 | Duration | 0.00 s |
 | Evidence (output excerpt) | ['API.pdf', 'CODE_REVIEW_RESPONSE.pdf', 'COMMANDS.pdf', 'IMPLEMENTATION.pdf', 'RUNBOOK.pdf', 'TEST_RESULTS.pdf', 'TEST_SUMMARY.pdf'] |
 
@@ -1882,8 +1895,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py overview` |
 | Expected result | exit 0 |
 | Actual result | exit 0, output as expected |
-| Duration | 1.90 s |
-| Evidence (output excerpt) | tables 15 - conflicts 43 - duplicate pairs 16 - decisions 30 - proposals 21 - observations 15 - endpoints 18 Saved: C:\Users\ZAINAB\OneDrive - National University of Sciences & Technology\Bm\UC-33\UC-33-code\Implementation_Overview.xlsx Model in config: anthropic/claude-sonnet-4. |
+| Duration | 2.69 s |
+| Evidence (output excerpt) | tables 17 - conflicts 43 - duplicate pairs 16 - decisions 30 - proposals 24 - observations 15 - endpoints 18 Saved: C:\Users\ZAINAB\OneDrive - National University of Sciences & Technology\Bm\UC-33\UC-33-code\Implementation_Overview.xlsx Model in config: anthropic/claude-sonnet-4. |
 
 #### `DEL-04` — Workbook file written
 
@@ -1932,8 +1945,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `GET /api/indicators/NOPE-KRI-999` |
 | Expected result | HTTP 404 |
 | Actual result | HTTP 404 |
-| Duration | 0.08 s |
-| Evidence (output excerpt) | {"error": {"code": "not_found", "message": "Indicator NOPE-KRI-999 does not exist.", "details": null, "request_id": "3d4d3a01e566"}} |
+| Duration | 0.06 s |
+| Evidence (output excerpt) | {"error": {"code": "not_found", "message": "Indicator NOPE-KRI-999 does not exist.", "details": null, "request_id": "13539305fe8d"}} |
 
 #### `API-20` — A negative count is refused
 
@@ -1948,8 +1961,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `POST /api/observations` |
 | Expected result | HTTP 422 |
 | Actual result | HTTP 422 |
-| Duration | 0.05 s |
-| Evidence (output excerpt) | {"error": {"code": "validation_error", "message": "IAM-RAI-020: a count cannot be negative (got -4) - counts of breaches, gaps or accounts have a floor of zero. The threshold for this indicator is expressed in 'count'.", "details": null, "request_id": "caac1b7a5287"}} |
+| Duration | 0.08 s |
+| Evidence (output excerpt) | {"error": {"code": "validation_error", "message": "IAM-RAI-020: a count cannot be negative (got -4) - counts of breaches, gaps or accounts have a floor of zero. The threshold for this indicator is expressed in 'count'.", "details": null, "request_id": "b281a6b7b920"}} |
 
 #### `API-21` — A percentage above 100 is refused
 
@@ -1964,7 +1977,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `POST /api/observations` |
 | Expected result | HTTP 422 |
 | Actual result | HTTP 422 |
-| Duration | 0.03 s |
+| Duration | 0.08 s |
 | Evidence (output excerpt) | {"error": {"code": "validation_error", "message": "IAM-KRI-007: a percentage must be between 0 and 100 (got 250) - if this is a ratio rather than a percentage, record it with the right unit. The threshold for this indicator is expressed in 'percent'.", "details": null, "request_i |
 
 #### `API-22` — Recording without a chosen threshold is refused
@@ -1981,7 +1994,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Expected result | HTTP 409 |
 | Actual result | HTTP 409 |
 | Duration | 0.07 s |
-| Evidence (output excerpt) | {"error": {"code": "conflict", "message": "VMPT-KRI-003 has no chosen threshold, so a recorded value would have nothing to be evaluated against. Choose one via POST /api/thresholds first.", "details": null, "request_id": "40cbcb48b6e0"}} |
+| Evidence (output excerpt) | {"error": {"code": "conflict", "message": "VMPT-KRI-003 has no chosen threshold, so a recorded value would have nothing to be evaluated against. Choose one via POST /api/thresholds first.", "details": null, "request_id": "f67e7961ea5a"}} |
 
 #### `API-25` — Malformed request body is rejected at the boundary
 
@@ -1996,7 +2009,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `POST /api/search` |
 | Expected result | HTTP 422 |
 | Actual result | HTTP 422 |
-| Duration | 0.02 s |
+| Duration | 0.03 s |
 | Evidence (output excerpt) | {"detail": [{"type": "missing", "loc": ["body", "risk"], "msg": "Field required", "input": {"top_k": 5}}]} |
 
 #### `API-26` — Out-of-range parameter is rejected
@@ -2028,7 +2041,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py doctor with a wrong KRI_DB_PASS` |
 | Expected result | non-zero exit and a message naming the database |
 | Actual result | exit 1, clear message |
-| Duration | 0.93 s |
+| Duration | 1.22 s |
 | Evidence (output excerpt) | does NOT use the model still works: track, log, thresholds --list, thresholds --demo-calc, dq, test. [FAIL] Cannot connect to MySQL: OperationalError: (1045, "Access denied for user 'root'@'localhost' (using password: YES)") Check MySQL is running and KRI_DB_* in .env are right. |
 
 #### `RES-02` — Deterministic commands work with no model key
@@ -2044,7 +2057,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py track with no OPENROUTER_API_KEY` |
 | Expected result | exit 0 |
 | Actual result | exit 0 |
-| Duration | 0.41 s |
+| Duration | 0.39 s |
 | Evidence (output excerpt) | before a 3-period mean can replace the hand-entered threshold Exported: C:\Users\ZAINAB\OneDrive - National University of Sciences & Technology\Bm\UC-33\UC-33-code\exports\stage6_tracking_table.csv |
 
 #### `RES-03` — A missing model key is named by the health check
@@ -2060,7 +2073,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py doctor with no model key` |
 | Expected result | the missing variable is named |
 | Actual result | named |
-| Duration | 0.42 s |
+| Duration | 0.45 s |
 | Evidence (output excerpt) | to anyone else. [INFO] Quality bar: score >= 70 AND within 20 points of the top candidate ======================================================================== Fix the [FAIL] lines above first. |
 
 #### `RES-04` — An unknown command produces usage, not a traceback
@@ -2076,8 +2089,8 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python main.py not-a-command` |
 | Expected result | usage or a clear message; no traceback |
 | Actual result | graceful |
-| Duration | 0.11 s |
-| Evidence (output excerpt) | , forward, guided, init-db, log, menu, overview, panel, pdfs, record, revalidate, review, search, setup, status, test, tests, thresholds, track Or run 'python main.py' with no arguments for the menu. |
+| Duration | 0.15 s |
+| Evidence (output excerpt) | , guided, init-db, log, menu, overview, panel, pdfs, record, revalidate, review, search, setup, signoff, status, test, tests, thresholds, track Or run 'python main.py' with no arguments for the menu. |
 
 #### `RES-05` — KRI_DB_NAME is honoured by the schema files
 
@@ -2092,7 +2105,7 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `retarget_database across 3 cases` |
 | Expected result | retargets, leaves a prefix-sharing name alone, no-ops on the default |
 | Actual result | 3 of 3 correct |
-| Duration | 0.18 s |
+| Duration | 0.22 s |
 | Evidence (output excerpt) | RETARGET True PREFIX_SAFE True NOOP True |
 
 #### `RES-06` — The loader is idempotent and re-runnable
@@ -2108,8 +2121,140 @@ One block per check, grouped by perspective. Every column from the CSV is presen
 | Command / entry point | `python -m stage0_data.load_data <workbook>` |
 | Expected result | exit 0 and the rule count reported |
 | Actual result | exit 0, Loaded. threshold_rule rows inserted: 327 |
-| Duration | 2.11 s |
+| Duration | 2.64 s |
 | Evidence (output excerpt) | Loaded. threshold_rule rows inserted: 327 |
+
+### Breach governance
+
+#### `BR-01` — The breach register lists open items
+
+| Field | Value |
+|---|---|
+| **Status** | **PASS** |
+| Severity if failed | - |
+| Perspective | Breach governance |
+| Stage | Stage 6 |
+| Check type | Functional / CLI |
+| Objective — why it matters | Before this, a Red was a colour on a table and nothing followed it |
+| Command / entry point | `python main.py breaches` |
+| Expected result | exit 0 |
+| Actual result | exit 0, output as expected |
+| Duration | 0.27 s |
+| Evidence (output excerpt) | isk Forum; IAM Forum; Red breaches to STRM and applicable risk committee. accountable : Third-Party Access Owner [UNCONFIRMED placeholder - no owner has signed this off] residual risk : NOT RECORDED - assign it -> python main.py breaches --ack BE-20260827-001 --by "your name" 1 i |
+
+#### `BR-02` — A scan raises a breach for every current Red
+
+| Field | Value |
+|---|---|
+| **Status** | **PASS** |
+| Severity if failed | - |
+| Perspective | Breach governance |
+| Stage | Stage 6 |
+| Check type | Functional / CLI |
+| Objective — why it matters | The register must be derivable from the recorded values at any time, not depend on somebody having been watching when the value went in |
+| Command / entry point | `python main.py breaches --scan` |
+| Expected result | exit 0, register printed |
+| Actual result | exit 0, output as expected |
+| Duration | 0.45 s |
+| Evidence (output excerpt) | EN recorded : 4.0000 count -> RED breach action : NOT RECORDED - assign it escalate to : NOT RECORDED - assign it accountable : NOT RECORDED - assign it residual risk : NOT RECORDED - assign it -> python main.py breaches --ack BE-20260827-001 --by "your name" 1 item(s). |
+
+#### `BR-03` — The register states that it does not notify anyone
+
+| Field | Value |
+|---|---|
+| **Status** | **PASS** |
+| Severity if failed | - |
+| Perspective | Breach governance |
+| Stage | Stage 6 |
+| Check type | Governance / honesty |
+| Objective — why it matters | It records who must act but sends nothing. A register that implied somebody had been told would be worse than the gap it replaced, so the limit is printed where a user reads it |
+| Command / entry point | `python main.py breaches` |
+| Expected result | the output says nothing is sent automatically |
+| Actual result | stated |
+| Duration | 0.00 s |
+| Evidence (output excerpt) | EN recorded : 4.0000 count -> RED breach action : NOT RECORDED - assign it escalate to : NOT RECORDED - assign it accountable : NOT RECORDED - assign it residual risk : NOT RECORDED - assign it -> python main.py breaches --ack BE-20260827-001 --by "your name" 1 item(s). |
+
+#### `BR-04` — A breach awaiting a 5x5 reassessment cannot be closed
+
+| Field | Value |
+|---|---|
+| **Status** | **PASS** |
+| Severity if failed | - |
+| Perspective | Breach governance |
+| Stage | Stage 6 |
+| Check type | Governance / unit |
+| Objective — why it matters | The governed follow-up the use case exists to produce is the reassessment. Closing the breach without it would lose the obligation entirely |
+| Command / entry point | `can_close() across 4 cases` |
+| Expected result | closure refused while the reassessment is outstanding |
+| Actual result | all 4 correct |
+| Duration | 0.20 s |
+| Evidence (output excerpt) | BAD [] |
+
+### Sign-off
+
+#### `SO-01` — The five approval gates are documented
+
+| Field | Value |
+|---|---|
+| **Status** | **PASS** |
+| Severity if failed | - |
+| Perspective | Sign-off |
+| Stage | Stage 5 |
+| Check type | Functional / CLI |
+| Objective — why it matters | Sign-off is what turns a proposal into a rule. Every gate must be stated, and none may be skippable by a flag |
+| Command / entry point | `python main.py signoff --explain` |
+| Expected result | exit 0, all five gates listed |
+| Actual result | exit 0, output as expected |
+| Duration | 0.20 s |
+| Evidence (output excerpt) | pproval SUPERSEDES the previous version rather than replacing it: the old row keeps its effective_from and gains an effective_to. That is what lets anyone ask 'which threshold was in force on this date, and who approved it?' and get an answer - which is the whole reason for havin |
+
+#### `SO-02` — What is in force, waiting, and superseded is reportable
+
+| Field | Value |
+|---|---|
+| **Status** | **PASS** |
+| Severity if failed | - |
+| Perspective | Sign-off |
+| Stage | Stage 5 |
+| Check type | Functional / CLI |
+| Objective — why it matters | A threshold library nobody can query is not a system of record |
+| Command / entry point | `python main.py signoff --list` |
+| Expected result | exit 0 |
+| Actual result | exit 0, output as expected |
+| Duration | 0.29 s |
+| Evidence (output excerpt) | ----------------------------------------------- TP-20260827-002 IAM-RAI-020 warnings 1 gate(s) not met TP-20260817-003 SAE-KRI-006 warnings 1 gate(s) not met TP-20260810-003 IAM-KRI-001 warnings 1 gate(s) not met TP-20260810-001 IAM-KRI-007 warnings 1 gate(s) not met |
+
+#### `SO-03` — At least one threshold is actually in force
+
+| Field | Value |
+|---|---|
+| **Status** | **PASS** |
+| Severity if failed | - |
+| Perspective | Sign-off |
+| Stage | Stage 5 |
+| Check type | Functional / CLI |
+| Objective — why it matters | Before Stage 5 existed every threshold was a proposal by the system's own account, so nothing could be the official record |
+| Command / entry point | `python main.py signoff --list` |
+| Expected result | an effective-dated, versioned approval exists |
+| Actual result | approval(s) in force |
+| Duration | 0.00 s |
+| Evidence (output excerpt) | ----------------------------------------------- TP-20260827-002 IAM-RAI-020 warnings 1 gate(s) not met TP-20260817-003 SAE-KRI-006 warnings 1 gate(s) not met TP-20260810-003 IAM-KRI-001 warnings 1 gate(s) not met TP-20260810-001 IAM-KRI-007 warnings 1 gate(s) not met |
+
+#### `SO-04` — Every refusal names the gate it failed
+
+| Field | Value |
+|---|---|
+| **Status** | **PASS** |
+| Severity if failed | - |
+| Perspective | Sign-off |
+| Stage | Stage 5 |
+| Check type | Governance / CLI |
+| Objective — why it matters | A bare 'cannot approve' is not actionable. The gate code in each refusal is what tells somebody what to fix |
+| Command / entry point | `check_gates() over everything awaiting approval` |
+| Expected result | every blocker names its gate |
+| Actual result | WAITING 4 BLOCKED 4 ALL_NAME_A_GATE True |
+| Duration | 0.27 s |
+| Evidence (output excerpt) | WAITING 4 BLOCKED 4 ALL_NAME_A_GATE True |
 
 ---
 
@@ -2128,4 +2273,4 @@ Stated so the result is not read as broader than it is.
 
 ---
 
-*Generated by `python -m reports.test_report` from `exports/test_campaign_results.json`. Run finished 2026-08-24 11:07.*
+*Generated by `python -m reports.test_report` from `exports/test_campaign_results.json`. Run finished 2026-08-27 14:09.*

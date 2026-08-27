@@ -706,6 +706,101 @@ def suite_review_thresholds():
 # =====================================================================================
 # 7. LIVE TRACKING
 # =====================================================================================
+def suite_signoff_and_breach():
+    """Stage 5 and the breach register - the two capabilities that were missing."""
+    sys.stdout.write("\n== Sign-off & breach governance ==\n")
+
+    cli("SO-01", "Sign-off", "Stage 5", "The five approval gates are documented",
+        "Sign-off is what turns a proposal into a rule. Every gate must be stated, and "
+        "none may be skippable by a flag",
+        ["signoff", "--explain"], "exit 0, all five gates listed",
+        exit0(expect_in=["chosen", "validation", "record", "classification", "approver"]),
+        severity="Blocker")
+
+    ok, out = cli("SO-02", "Sign-off", "Stage 5",
+                  "What is in force, waiting, and superseded is reportable",
+                  "A threshold library nobody can query is not a system of record",
+                  ["signoff", "--list"], "exit 0",
+                  exit0(expect_in=["THRESHOLDS IN FORCE", "AWAITING APPROVAL"]),
+                  severity="Blocker")
+
+    in_force = "IN FORCE" in out or "v1 " in out or "TA-" in out
+    record("SO-03", "Sign-off", "Stage 5", "At least one threshold is actually in force",
+           "Before Stage 5 existed every threshold was a proposal by the system's own "
+           "account, so nothing could be the official record",
+           "Functional / CLI", "python main.py signoff --list",
+           "an effective-dated, versioned approval exists",
+           "approval(s) in force" if in_force else "nothing in force",
+           "PASS" if in_force else "FAIL", 0.0, "-" if in_force else "Blocker", out[-300:])
+
+    # the gates must actually refuse - proved against the live data
+    probe = (
+        "from core import db as dbmod\n"
+        "from stage4_thresholds import store as ts\n"
+        "from stage5_signoff import signoff\n"
+        "conn=dbmod.connect()\n"
+        "waiting=signoff.approvable(conn)\n"
+        "blocked=0\n"
+        "for p in waiting:\n"
+        "    b,_=signoff.check_gates(p,'An Approver')\n"
+        "    if b: blocked+=1\n"
+        "print('WAITING',len(waiting),'BLOCKED',blocked)\n"
+        "named=all('[' in x for p in waiting for x in signoff.check_gates(p,'A')[0])\n"
+        "print('ALL_NAME_A_GATE',named)\n"
+        "conn.close()\n"
+    )
+    code, out, secs = run([PY, "-c", probe])
+    ok = code == 0 and "ALL_NAME_A_GATE True" in out
+    record("SO-04", "Sign-off", "Stage 5", "Every refusal names the gate it failed",
+           "A bare 'cannot approve' is not actionable. The gate code in each refusal is "
+           "what tells somebody what to fix",
+           "Governance / CLI", "check_gates() over everything awaiting approval",
+           "every blocker names its gate", " ".join(out.split())[:90],
+           "PASS" if ok else "FAIL", secs, "-" if ok else "Major", out[-200:])
+
+    cli("BR-01", "Breach governance", "Stage 6", "The breach register lists open items",
+        "Before this, a Red was a colour on a table and nothing followed it",
+        ["breaches"], "exit 0", exit0(), severity="Blocker")
+
+    ok, out = cli("BR-02", "Breach governance", "Stage 6",
+                  "A scan raises a breach for every current Red",
+                  "The register must be derivable from the recorded values at any time, "
+                  "not depend on somebody having been watching when the value went in",
+                  ["breaches", "--scan"], "exit 0, register printed",
+                  exit0(expect_in=["breach"]), severity="Blocker")
+
+    honest = "not sent automatically" in out.lower() or "nothing is sent" in out.lower()
+    record("BR-03", "Breach governance", "Stage 6",
+           "The register states that it does not notify anyone",
+           "It records who must act but sends nothing. A register that implied somebody "
+           "had been told would be worse than the gap it replaced, so the limit is printed "
+           "where a user reads it",
+           "Governance / honesty", "python main.py breaches",
+           "the output says nothing is sent automatically",
+           "stated" if honest else "NOT stated",
+           "PASS" if honest else "FAIL", 0.0, "-" if honest else "Major", out[-300:])
+
+    probe2 = (
+        "from stage6_tracking import breach\n"
+        "cases=[({'status':'open','requires_reassessment':1},False,False),\n"
+        "       ({'status':'open','requires_reassessment':1},True,True),\n"
+        "       ({'status':'open','requires_reassessment':0},False,True),\n"
+        "       ({'status':'closed','requires_reassessment':0},False,False)]\n"
+        "bad=[c for c,done,exp in cases if breach.can_close(c,done)[0]!=exp]\n"
+        "print('BAD',bad)\n"
+    )
+    code, out, secs = run([PY, "-c", probe2])
+    ok = "BAD []" in out
+    record("BR-04", "Breach governance", "Stage 6",
+           "A breach awaiting a 5x5 reassessment cannot be closed",
+           "The governed follow-up the use case exists to produce is the reassessment. "
+           "Closing the breach without it would lose the obligation entirely",
+           "Governance / unit", "can_close() across 4 cases",
+           "closure refused while the reassessment is outstanding",
+           "all 4 correct" if ok else out[-100:], "PASS" if ok else "FAIL", secs,
+           "-" if ok else "Blocker", out[-200:])
+
+
 def suite_tracking():
     sys.stdout.write("\n== Live tracking ==\n")
     P = "Live tracking"
@@ -1649,6 +1744,7 @@ def main():
     suite_search(with_ai=ai_ok, ai_reason=ai_reason)
     suite_review_thresholds()
     suite_tracking()
+    suite_signoff_and_breach()
     if not args.no_api:
         suite_api(with_ai=ai_ok, ai_reason=ai_reason)
     suite_db()

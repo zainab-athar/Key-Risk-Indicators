@@ -150,6 +150,42 @@ class Sheet:
             ws.row_dimensions[self.row].height = height
         self.row += 1
 
+    def row_wide(self, label, text, shade_row=False, mono=False, bold=True):
+        """A row whose last four columns are one merged cell.
+
+        Needed because openpyxl refuses to write to a merged cell that is not the
+        top-left: merging first and then writing all six columns raised
+        'MergedCell object attribute value is read-only'. So the merge and the writes are
+        done together, in the right order.
+        """
+        ws = self.ws
+        fill = PatternFill("solid", fgColor=PALE) if shade_row else None
+        blank = ws.cell(self.row, 1, "")
+        blank.border = BOX
+        if fill:
+            blank.fill = fill
+        c2 = ws.cell(self.row, 2, label)
+        c2.font = Font(name="Consolas", size=9) if mono else Font(bold=bold, size=9)
+        c2.alignment = WRAP
+        c2.border = BOX
+        if fill:
+            c2.fill = fill
+        ws.merge_cells(start_row=self.row, start_column=3, end_row=self.row, end_column=6)
+        c3 = ws.cell(self.row, 3, text)
+        c3.font = Font(size=9)
+        c3.alignment = WRAP
+        c3.border = BOX
+        if fill:
+            c3.fill = fill
+        # Height must fit the TALLER of the two cells. Sizing on the wide text alone clipped
+        # the label column, which is narrow and often holds a longer phrase than it looks.
+        wide_width = WIDTHS[2] + WIDTHS[3] + WIDTHS[4] + WIDTHS[5]
+        wide_lines = -(-len(str(text or "")) // max(20, int(wide_width * 1.05)))
+        label_lines = -(-len(str(label or "")) // max(8, int(WIDTHS[1] * 1.05)))
+        lines = max(1, wide_lines, label_lines)
+        ws.row_dimensions[self.row].height = min(140, 14 + (lines - 1) * 12)
+        self.row += 1
+
     def note(self, text, height=30, fill=None):
         ws = self.ws
         ws.merge_cells(start_row=self.row, start_column=1, end_row=self.row, end_column=6)
@@ -327,6 +363,14 @@ def build(_argv=None):
            ("The reviewer overrode the agent on %d candidate(s), which is what this step "
             "exists for. Accepting something the agent held back requires a written reason."
             % len(ex["overrides"])), height=44)
+    s.note("WHY THE SAME INDICATOR CAN SCORE DIFFERENTLY IN TWO SESSIONS: the language "
+           "model is non-deterministic - ask it the same question twice and the numbers "
+           "move a little. That is not a defect, and it is why the score the model gave is "
+           "SNAPSHOTTED onto each decision as it is recorded (so the trail carries what the "
+           "human actually saw, not a re-derivation) and why the cut-off is applied in code "
+           "(so drift cannot move a candidate across the line without the recorded reason "
+           "changing too).", height=48, fill=LIGHT)
+
     s.blank(10)
 
     # ============================= STAGE 4 =============================
@@ -361,14 +405,20 @@ def build(_argv=None):
                       c["band"].upper(), expr, c.get("unit") or "",
                       (c.get("metric_label") or "")],
                      height=20, band_col=3, mono_cols=(2,), shade_row=(i % 2 == 1))
+        # The explanation is DERIVED FROM THE ROUTE. It used to be hardcoded for the
+        # zero-tolerance route, so when the showcased example changed the workbook went on
+        # asserting "this indicator carries a zero-tolerance element ... must be Red
+        # immediately" next to a band that tolerated one event.
         s.note("Chosen by %s · recording %s · next value due %s · validation: %s. "
-               "This indicator carries a zero-tolerance element, so the existing rule was "
-               "adopted as written and NOTHING was calculated — that is why there is no "
-               "arithmetic to show here. The AI was not consulted at all."
+               "How this threshold was arrived at: %s"
                % (proposal.get("chosen_by") or "-",
                   proposal.get("record_frequency") or "-",
                   proposal.get("next_due") or "-",
-                  (proposal.get("validation_status") or "-").upper()), height=44)
+                  (proposal.get("validation_status") or "-").upper(),
+                  story.route_narrative(proposal, ind)), height=56)
+        if proposal.get("record_gaps"):
+            s.note("RECORD NOT YET COMPLETE: %s" % proposal["record_gaps"], height=34,
+                   fill=AMBER)
         s.note("A threshold that fails validation is recorded as BLOCKED with the reason, "
                "not silently dropped — so the same indicator is not retried and re-blocked "
                "with no trail. Across the %d thresholds set so far: %s."
@@ -406,6 +456,112 @@ def build(_argv=None):
            "notification and escalation are not built yet, so acting on it is a human "
            "responsibility today.", height=26)
     s.blank(10)
+
+    # ============================= the statistical route, shown =============================
+    st = facts.get("statistical")
+    if st:
+        sp, si = st["proposal"], st["indicator"]
+        s.section("4b", "THE STATISTICAL ROUTE, SHOWN WITH ITS ARITHMETIC",
+                  "The example above adopted an existing mandate, so nothing was "
+                  "calculated. This one was COMPUTED - the AI named a method, fixed code "
+                  "did the arithmetic, and every step is shown so it can be redone by hand.")
+        s.headers(["", "Indicator", "Method the AI chose", "Observations used",
+                   "Recorded series", "Validation"])
+        s.row_of(["", "%s\n  %s" % (sp["indicator_id"], (si.get("name") or "")[:40]),
+                  "%s  [chosen by %s]" % (sp.get("method_code"),
+                                          (sp.get("method_source") or "-").upper()),
+                  "%s of %d recorded" % (sp.get("data_points_used"),
+                                         len(st["observations"])),
+                  ", ".join("%g" % float(o["value"]) for o in st["observations"]),
+                  (sp.get("validation_status") or "-").upper()],
+                 mono_cols=(2,))
+        s.blank(4)
+        s.headers(["", "The arithmetic, as the engine recorded it", "", "", "", ""])
+        for line in (st["trace"] or "").splitlines():
+            if line.strip():
+                s.row_wide("", line.rstrip(), mono=True)
+        s.blank(4)
+        s.headers(["", "Computed bands", "Band", "Condition", "Unit", "What is counted"])
+        for i, c in enumerate(sp["conditions"]):
+            s.row_of(["", sp["proposal_id"] if i == 0 else "", c["band"].upper(),
+                      story.condition_phrase(c), c.get("unit") or "",
+                      c.get("metric_label") or ""],
+                     band_col=3, mono_cols=(2,), shade_row=(i % 2 == 1))
+        s.note("CHECK IT BY HAND: the last three recorded values are averaged, that mean "
+               "becomes the green edge, and the red edge is twice it for a lower-is-better "
+               "metric. No AI figure appears anywhere in that chain - the model chose only "
+               "the METHOD, and where it was unavailable the engine fell back to the best "
+               "method the available history supports and said so.", height=44, fill=LIGHT)
+        s.blank(10)
+
+    # ============================= Stage 5: sign-off =============================
+    so = facts.get("signoff") or {}
+    if so.get("available"):
+        s.section("5", "FORMAL SIGN-OFF  ->  a proposal becomes the RULE",
+                  "Until this existed, every threshold was a proposal by the system's own "
+                  "account - so nothing could be the system of record. Approving one makes "
+                  "it effective-dated and versioned, with a named approver.")
+        s.headers(["", "Approval", "Indicator", "Version / effective from", "Approved by",
+                   "Status"])
+        for i, a in enumerate(so["in_force"]):
+            s.row_of(["", a["approval_id"], a["indicator_id"],
+                      "v%s from %s" % (a["version"], a["effective_from"]),
+                      a["approved_by"], "IN FORCE"],
+                     mono_cols=(2,), shade_row=(i % 2 == 1))
+        if not so["in_force"]:
+            s.row_of(["", "-", "-", "-", "-", "NOTHING IN FORCE"])
+        s.blank(4)
+        s.headers(["", "The five gates a threshold must clear", "Why the gate exists",
+                   "", "", ""])
+        for i, (code, what, why) in enumerate(so["gates"]):
+            s.row_wide("%d. %s" % (i + 1, what), why, shade_row=(i % 2 == 1))
+        s.blank(4)
+        s.headers(["", "Awaiting approval", "What is blocking it", "", "", ""])
+        for i, wait in enumerate(so["waiting"]):
+            s.row_wide("%s  %s" % (wait["proposal_id"], wait["indicator_id"]),
+                       " | ".join(b[:180] for b in wait["blockers"]) or "ready to approve",
+                       shade_row=(i % 2 == 1), mono=True)
+        s.note("A refusal always names the gate, so it can be acted on. Note that the "
+               "commonest blocker is the INCOMPLETE MINIMUM RECORD - the residual-risk "
+               "consequence and second-line reviewer are absent from the bank's source "
+               "workbook for every indicator, so they are collected at approval. That is "
+               "the gate doing its job, not a fault.", height=44, fill=LIGHT)
+        s.blank(10)
+
+    # ============================= Stage 6: the breach register =============================
+    br = facts.get("breaches") or {}
+    if br.get("available"):
+        s.section("6b", "THE BREACH REGISTER  ->  a Red no longer stops at a colour",
+                  "A Red - or three consecutive ambers - raises a durable, assignable "
+                  "event carrying the threshold's own breach action, escalation route and "
+                  "accountable owner, plus a flag when a 5x5 reassessment is due.")
+        s.headers(["", "Event", "Indicator / period", "Recorded", "Who must act, and what",
+                   "Status"])
+        for i, e in enumerate(br["all"][:8]):
+            trigger = ("escalated after %d consecutive ambers" % e["amber_run"]
+                       if e["escalation_trigger"] == "persistent_amber" else "single Red")
+            action = "; ".join(x for x in [
+                ("action: " + str(e["breach_action"])[:70]) if e["breach_action"] else None,
+                ("escalate to: " + str(e["escalation_route"])[:70])
+                if e["escalation_route"] else None,
+                "5x5 REASSESSMENT DUE" if e["requires_reassessment"] else None] if x)
+            s.row_of(["", e["event_id"],
+                      "%s\n  period ending %s" % (e["indicator_id"], e["period_end"]),
+                      "%g %s -> %s (%s)" % (float(e["observed_value"] or 0),
+                                            e["unit"] or "", e["effective_band"].upper(),
+                                            trigger),
+                      action or "NOT RECORDED - assign it",
+                      e["status"].upper()],
+                     mono_cols=(2,), shade_row=(i % 2 == 1))
+        if not br["all"]:
+            s.row_of(["", "-", "-", "-", "-", "NO BREACHES"])
+        s.note("WHAT THIS DOES NOT DO: it does not send email or post to a channel. "
+               "Transport is an integration with the bank's own systems, and a register "
+               "that implied somebody had been told would be worse than the gap it "
+               "replaced. What it guarantees is that no breach is lost, every breach names "
+               "who must act, and a breach requiring a 5x5 reassessment CANNOT BE CLOSED "
+               "until that reassessment is confirmed.", height=48, fill=LIGHT)
+        s.blank(10)
 
     # ============================= the end-to-end summary =============================
     s.section("=", "THE WHOLE FLOW, IN ONE LINE PER STAGE",
@@ -509,9 +665,7 @@ def build(_argv=None):
     s.blank(10)
 
     s.blank(8)
-    s.callout("A sentence of plain English went in.  A defensible RED status came out — "
-              "with every number traceable and every human decision on the record.",
-              height=34)
+    s.callout(story.outcome_sentence(facts), height=34)
     s.blank(6)
     s.note("Not built yet: formal sign-off (Stage 5), automatic breach alerting (rest of "
            "Stage 6), and library coverage beyond Security & Technology risk (Stage 1). "

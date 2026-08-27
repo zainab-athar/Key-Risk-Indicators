@@ -1,7 +1,7 @@
 # Test summary for the business
 
 **UC-33 · AI Agent for Indicator Identification & Threshold Recommendation**
-CIB Security & Technology Risk Management · 2026-08-24 11:07
+CIB Security & Technology Risk Management · 2026-08-27 14:08
 
 > *AI recommends. Rules calculate. Data proves. Humans approve.*
 
@@ -25,14 +25,14 @@ That is what makes the output defensible to a committee, an auditor or a regulat
 
 | Measure | Result |
 |---|---|
-| Checks executed | **98** |
-| Passed | **98** |
+| Checks executed | **106** |
+| Passed | **106** |
 | Failed | **0** |
 | Pass rate | **100%** |
 | Could not run | 14 |
-| Independent perspectives | **13** |
+| Independent perspectives | **15** |
 
-13 separate perspectives, because passing one says nothing about the others. A green unit-test suite does not tell you the database enforces its own rules, and neither tells you whether the audit trail can be forged.
+15 separate perspectives, because passing one says nothing about the others. A green unit-test suite does not tell you the database enforces its own rules, and neither tells you whether the audit trail can be forged.
 
 ### One thing to action first
 
@@ -59,6 +59,8 @@ Worth saying plainly: **the campaign is what found this.** The system had been r
 | Governance controls | Do the four governing guarantees actually hold? | 8 PASS |
 | Deliverables | Do the documents and workbooks build? | 5 PASS |
 | Resilience | Does bad or missing input produce a clear refusal rather than a wrong answer? | 12 PASS |
+| Breach governance |  | 4 PASS |
+| Sign-off |  | 4 PASS |
 
 ---
 
@@ -113,4 +115,4 @@ The next build increments, in value order, are sign-off (Stage 5), breach alerti
 
 ---
 
-*Full evidence, including every command and its output, is in the companion document **Test results — full record** (112 checks). Reproduce with `python -m tests.campaign`.*
+*Full evidence, including every command and its output, is in the companion document **Test results — full record** (120 checks). Reproduce with `python -m tests.campaign`.*

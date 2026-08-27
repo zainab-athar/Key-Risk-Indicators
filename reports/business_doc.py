@@ -405,11 +405,9 @@ def build(_argv=None):
     p = ex["proposal"]
     ind = ex["indicator"]
     if p:
-        body(doc, "For **%s — %s**, the agent found that this indicator already carries a "
-                  "zero-tolerance element: a confirmed high-risk case must be red "
-                  "immediately, not averaged away. So it did not calculate anything. It "
-                  "adopted the existing rule and said so."
-                  % (ind["indicator_id"], ind["name"]))
+        body(doc, "For **%s — %s**, %s"
+                  % (ind["indicator_id"], ind["name"],
+                     story.route_narrative(p, ind)))
         rows = []
         for c in p["conditions"]:
             rows.append([c["band"].upper(), story.condition_phrase(c),
@@ -417,9 +415,12 @@ def build(_argv=None):
         table(doc, ["Band", "Condition", "Unit", "What is being counted"], rows,
               widths=[0.75, 1.25, 0.85, 3.3], band_col=0)
         body(doc, "The reviewer chose this option and set the recording frequency to "
-                  "**%s**. Everything shown above was either copied from the existing rule "
-                  "or produced by fixed code — the AI supplied none of these figures."
+                  "**%s**. Every figure above was either copied verbatim from the source "
+                  "rule or computed by fixed code — the AI supplied none of them."
                   % (p.get("record_frequency") or "not set"))
+        if p.get("record_gaps"):
+            body(doc, "This threshold's record is not yet complete: %s"
+                      % trim(p["record_gaps"], 300), italic=True, size=10, colour=GREY)
 
     heading(doc, "4.4  What happened when a value was recorded", level=2)
     if ex.get("latest"):
@@ -432,9 +433,14 @@ def build(_argv=None):
                                                       latest["unit"] or ""),
                 band, trim(ex["why"], 112)]],
               widths=[1.0, 1.2, 0.85, 3.4], band_col=2)
-        body(doc, "That is the whole point of the exercise: a plain-English risk went in at "
-                  "one end, and a defensible red status came out at the other — with every "
-                  "step, and every human decision, on the record.")
+        body(doc, "That is the whole point of the exercise. " + story.outcome_sentence(facts))
+        hist = ex.get("history") or {}
+        if hist.get("amber_run"):
+            body(doc, "Persistence is tracked separately from any single period: this "
+                      "indicator has been amber for **%d consecutive period(s)**, and three "
+                      "in a row converts to Red. %s"
+                      % (hist["amber_run"], hist.get("escalation_note", "")),
+                 italic=True, size=10, colour=GREY)
 
     doc.add_page_break()
 
@@ -453,6 +459,18 @@ def build(_argv=None):
             c["decision"].title(), trim(c.get("reviewer_note"), 24) or "-"]
            for c in ov["candidates"]],
           widths=[1.15, 1.15, 0.6, 1.15, 2.4])
+    body(doc, "**Why the same indicator scores differently in the two sessions.** "
+              "IAM-KRI-007 scored 78 in the first session and 82 in the second; "
+              "IAM-KRI-008 scored 76 and then 80. That is the language model being "
+              "non-deterministic - ask it the same question twice and the numbers move a "
+              "little. It is not a defect, and it is precisely why two things are done the "
+              "way they are: the score the model gave is SNAPSHOTTED onto each decision "
+              "when it is recorded, so the audit trail carries the evidence the human "
+              "actually saw rather than something re-derived later; and the cut-off is "
+              "applied in code, so a few points of drift cannot move a candidate across "
+              "the line without the recorded reason changing too.",
+         italic=True, size=10, colour=GREY)
+
     body(doc, "The agent scored IAM-KRI-008 at 80 out of 100 and recommended it. The "
               "reviewer judged it not required for this risk and said so. Both the "
               "recommendation and the rejection are on the record, which is what makes the "
@@ -494,6 +512,98 @@ def build(_argv=None):
                      "deleted — the record of what was in force, and why it stopped being "
                      "in force, is the point of keeping a history."
                      % (ev["withdrawn"] or {}).get("proposal_id", "-"))
+
+    # ================= 4.7 the statistical route, with its arithmetic =================
+    st = facts.get("statistical")
+    if st:
+        sp, si = st["proposal"], st["indicator"]
+        heading(doc, "4.7  The other route: a threshold the system calculated", level=2)
+        body(doc, "The example above adopted an existing mandate, so nothing was worked "
+                  "out. This one was **computed**, and it is worth showing because it is "
+                  "where the separation between the AI and the arithmetic actually bites.")
+        body(doc, "For **%s — %s**, the AI was asked only which calculation METHOD suited "
+                  "the metric. It answered `%s`. Fixed code then did the arithmetic on "
+                  "%s recorded observations:"
+                  % (sp["indicator_id"], si.get("name") or "",
+                     sp.get("method_code"), sp.get("data_points_used")))
+        table(doc, ["Period", "Recorded value"],
+              [[str(o["period_end"]), "%g %s" % (float(o["value"]), o["unit"] or "")]
+               for o in st["observations"]],
+              widths=[1.5, 1.7])
+        body(doc, "**The arithmetic, exactly as the system recorded it:**")
+        trace_rows = [[line.strip()] for line in (st["trace"] or "").splitlines()
+                      if line.strip()]
+        table(doc, ["Derivation"], trace_rows, widths=[6.4])
+        body(doc, "**The bands that came out:**")
+        table(doc, ["Band", "Condition", "Unit"],
+              [[c["band"].upper(), story.condition_phrase(c), c.get("unit") or ""]
+               for c in sp["conditions"]],
+              widths=[0.9, 2.3, 1.0], band_col=0)
+        body(doc, "You can check that by hand in a few seconds: the three most recent "
+                  "values are averaged, that average becomes the green edge, and for a "
+                  "metric where lower is better the red edge is twice it. No figure in "
+                  "that chain came from the AI — it named the method and nothing else.")
+
+    # ================= 4.8 sign-off =================
+    so = facts.get("signoff") or {}
+    if so.get("available"):
+        heading(doc, "4.8  Sign-off: what makes it a rule rather than a suggestion",
+                level=2)
+        body(doc, "Until recently every threshold in this system was, by its own account, a "
+                  "**proposal** — which meant none of it could be the official record. "
+                  "Sign-off closes that: approving a threshold makes it effective-dated and "
+                  "versioned, with a named approver, and the version it replaces is kept "
+                  "rather than overwritten.")
+        if so["in_force"]:
+            table(doc, ["Approval", "Indicator", "Version", "In force from", "Approved by"],
+                  [[a["approval_id"], a["indicator_id"], "v%s" % a["version"],
+                    str(a["effective_from"]), trim(a["approved_by"], 22)]
+                   for a in so["in_force"]],
+                  widths=[1.35, 1.15, 0.6, 1.1, 2.2])
+        else:
+            body(doc, "Nothing is in force yet.")
+        body(doc, "A threshold has to clear five gates before it can be approved. None can "
+                  "be skipped by a setting:")
+        table(doc, ["", "Gate", "Why it exists"],
+              [[str(i + 1), what, why] for i, (_, what, why) in enumerate(so["gates"])],
+              widths=[0.3, 1.9, 4.3])
+        if so["waiting"]:
+            body(doc, "**%d threshold(s) are waiting**, and the commonest reason is worth "
+                      "understanding: the minimum record is incomplete because the "
+                      "residual-risk consequence and second-line reviewer are absent from "
+                      "the bank's source data for **every** indicator. They are collected "
+                      "when a threshold is approved. That is the gate working, not a fault."
+                      % len(so["waiting"]))
+
+    # ================= 4.9 breaches =================
+    br = facts.get("breaches") or {}
+    if br.get("available"):
+        heading(doc, "4.9  What now happens when something breaches", level=2)
+        body(doc, "Previously a Red was a colour on a table and nothing followed. A breach "
+                  "is now a durable event that carries what must be done, who must do it, "
+                  "and — where the impact is regulatory, financial or availability-related "
+                  "— a requirement to reassess the risk's impact and likelihood.")
+        if br["all"]:
+            table(doc, ["Event", "Indicator", "Recorded", "Status", "Reassessment"],
+                  [[e["event_id"], e["indicator_id"],
+                    "%g %s → %s" % (float(e["observed_value"] or 0), e["unit"] or "",
+                                    e["effective_band"].upper()),
+                    e["status"].upper(),
+                    "DUE" if e["requires_reassessment"] else "not required"]
+                   for e in br["all"][:8]],
+                  widths=[1.35, 1.15, 1.7, 1.0, 1.2], band_col=None)
+        else:
+            body(doc, "No breaches are currently recorded.")
+        body(doc, "**Two things it does not do, stated plainly.** It does not send email or "
+                  "post to a channel — connecting it to the bank's own systems is a "
+                  "separate integration, and a register that implied somebody had been told "
+                  "would be worse than the gap it replaced. And it does not perform the "
+                  "reassessment; it detects that one is due, says why, and refuses to let "
+                  "the breach be closed until somebody confirms it was done.")
+        body(doc, "A breach can also be raised by **persistence** rather than by a single "
+                  "reading: three consecutive amber periods convert to Red, because an "
+                  "indicator that sits at amber quarter after quarter is a control that has "
+                  "stopped working and is being tolerated.")
 
     # ================= 5. how thresholds are decided =================
     heading(doc, "5.  How a threshold gets decided")
@@ -629,14 +739,15 @@ def build(_argv=None):
 
     body(doc, "The next three build increments, in order of value:")
     table(doc, ["", "Next", "What it unlocks"],
-          [["1", "Formal sign-off (Stage 5)",
-            "Turns a proposal into an approved threshold, and removes the need for "
-            "accountability to be tracked outside the system."],
-           ["2", "Breach alerting (rest of Stage 6)",
-            "A red status reaches somebody automatically instead of waiting to be noticed."],
+          [["1", "Deliver the breach notification",
+            "The register already knows who must act on each breach. Connecting it to email "
+            "or Teams means a Red reaches somebody without waiting to be noticed."],
+           ["2", "Confirm the zero-tolerance catalogue with owners",
+            "34 indicators are nominated and none confirmed, so no threshold may currently "
+            "use the zero-tolerance route at all."],
            ["3", "Expand the library beyond Security & Technology (Stage 1)",
-            "Currently the main limit on usefulness — the agent correctly declines risks "
-            "from other domains because the indicators simply are not there."]],
+            "Now the main limit on usefulness — the agent correctly declines risks from "
+            "other domains because the indicators simply are not there."]],
           widths=[0.3, 2.2, 4.0])
 
     callout(doc, "The agent shortens the work and makes it defensible. It does not remove "
