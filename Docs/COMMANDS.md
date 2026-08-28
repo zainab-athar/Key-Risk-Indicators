@@ -32,7 +32,7 @@ python main.py dedupe       # duplicate verdicts (uses the model, ~1 min)
 Then confirm:
 
 ```powershell
-python main.py test         # 300 assertions - proves the logic, needs no database
+python main.py test         # 371 assertions - proves the logic, needs no database
 python main.py doctor       # proves the wiring - database, model key, loaded library
 ```
 
@@ -63,7 +63,11 @@ scripting, for capturing output, and for jumping straight to one tool.
 | `python main.py search "<risk>"` | Stage 2 only: print a shortlist | no | AI, ~20s |
 | `python main.py thresholds` | Stage 4: see options with real numbers, choose one, set a recording frequency | **yes** | AI on the statistical route |
 | `python main.py signoff` | **Stage 5**: approve a chosen threshold so it becomes an effective-dated, versioned rule with a named approver (`--list`, `--explain`, `--withdraw`) | **yes** | free |
-| `python main.py breaches` | the **breach register**: every Red, who must act, what is outstanding (`--scan`, `--ack`, `--close`, `--all`) | **yes** | free |
+| `python main.py signoff --gaps` | what each waiting threshold still needs, split into fields the system can derive and fields only a risk owner can answer | no | free |
+| `python main.py signoff --supply-only --indicator ID --residual-risk "..." --second-line "..."` | supply the two owner-decision fields without approving anything | **yes** | free |
+| `python main.py breaches` | the **breach register**: every Red, who must act, what is outstanding, and whether they were told (`--scan`, `--ack`, `--close`, `--all`) | **yes** | free |
+| `python main.py breaches --notify` | attempt delivery for every breach awaiting one and record the outcome; `--dry-run` shows the recipients and sends nothing | **yes** | free |
+| `python -m tests.teardown` | remove everything the test campaign created from the governance tables | **yes** | free |
 | `python main.py revalidate` | re-test every current threshold against today's rules (`--apply` to withdraw those that now fail) | with `--apply` | free |
 | `python main.py record` | Stage 6: enter this period's measured value | **yes** | free |
 | `python main.py track` | the tracking table: risk / indicator / threshold / value / status | no | free |
@@ -74,7 +78,7 @@ scripting, for capturing output, and for jumping straight to one tool.
 | `python main.py status` | stage and task progress from `steps.json` | no | free |
 | `python main.py doctor` | health check — run this first if anything misbehaves | no | free |
 | `python main.py test` | the automated suite - 300 offline assertions | no | free |
-| `python main.py campaign` | the **full test campaign** - 120 checks across 15 perspectives against the real deployment: CLI, live database, HTTP server, model provider | writes result files | minutes; makes model calls |
+| `python main.py campaign` | the **full test campaign** - 126 checks across 15 perspectives against the real deployment: CLI, live database, HTTP server, model provider | writes result files | minutes; makes model calls |
 | `python main.py setup` | create/repair the review + threshold tables (additive) | schema only | free |
 | `python main.py init-db` | **first run** — build everything from the workbook | rebuilds Stage 0 | free |
 | `python main.py overview` | the 10-sheet implementation workbook | writes `.xlsx` | free |
@@ -154,7 +158,7 @@ downgrade to the weaker check.
 ### `test` / `status`
 
 ```powershell
-python main.py test                             # 300 assertions, ~0.05s
+python main.py test                             # 371 assertions, ~0.3s
 python main.py test -v                          # name each test as it runs
 
 python main.py campaign                         # the FULL campaign: 109 checks, 13 perspectives

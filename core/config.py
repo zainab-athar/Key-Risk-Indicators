@@ -36,6 +36,18 @@ except Exception:
     pass
 
 
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _env_list(name: str, default=()) -> list:
+    raw = os.environ.get(name, "")
+    return [x.strip() for x in raw.split(",") if x.strip()] or list(default)
+
+
 @dataclass
 class LLMSettings:
     provider: str = field(default_factory=lambda: _env("LLM_PROVIDER", "openrouter"))
@@ -146,3 +158,31 @@ def ranking_settings() -> RankingSettings:
 
 def dedupe_settings() -> DedupeSettings:
     return DedupeSettings()
+
+@dataclass
+class NotifySettings:
+    """How a breach notification actually leaves the machine.
+
+    The default is `outbox`, which writes the message to a file and records it as QUEUED -
+    never as delivered. That is deliberate: an alerting feature that logs success while
+    sending nothing is worse than no alerting, because everyone then assumes somebody was
+    told. Switching to `smtp` needs the bank's own mail server, which this project cannot
+    assume, so it is configuration rather than code.
+    """
+
+    transport: str = field(
+        default_factory=lambda: (_env("NOTIFY_TRANSPORT", "outbox") or "outbox").lower())
+    default_to: list = field(default_factory=lambda: _env_list("NOTIFY_TO"))
+
+    smtp_host: str = field(default_factory=lambda: _env("SMTP_HOST"))
+    smtp_port: int = field(default_factory=lambda: _env_int("SMTP_PORT", 587))
+    smtp_user: str = field(default_factory=lambda: _env("SMTP_USER"))
+    smtp_password: str = field(default_factory=lambda: _env("SMTP_PASSWORD"))
+    smtp_from: str = field(default_factory=lambda: _env("SMTP_FROM"))
+    smtp_use_tls: bool = field(default_factory=lambda: _env_bool("SMTP_USE_TLS", True))
+    smtp_use_ssl: bool = field(default_factory=lambda: _env_bool("SMTP_USE_SSL", False))
+    smtp_timeout: float = field(default_factory=lambda: _env_float("SMTP_TIMEOUT", 20.0))
+
+
+def notify_settings() -> NotifySettings:
+    return NotifySettings()

@@ -1,6 +1,6 @@
 {
   "project": "AI Agent for Indicator Identification & Threshold Recommendation",
-  "last_updated": "2026-08-27",
+  "last_updated": "2026-08-28",
   "core_principle": "AI recommends. Rules calculate. Data proves. Humans approve.",
   "stages": [
     {
@@ -253,7 +253,7 @@
     {
       "id": "stage_5",
       "name": "Add the Sign-Off Step (Weeks 7-8)",
-      "status": "in_progress",
+      "status": "done",
       "tasks": [
         {
           "id": "5.1",
@@ -270,14 +270,17 @@
         {
           "id": "5.3",
           "description": "Activate approved thresholds with an effective date and version number",
-          "status": "pending"
+          "status": "done",
+          "notes": "Done 2026-08-28. Every approval is effective-dated and versioned by stage5_signoff/store.py: save_approval() allocates the next version per indicator (next_version), stamps effective_from, and points supersedes_approval_id at the row it replaces - all in ONE transaction, so no window exists in which two versions are in force or none is. Verified live: 'python main.py signoff --list' reports TA-20260827-001 IAM-KRI-008 v1 and TA-20260827-002 SOC-KRI-006 v1 in force with their effective dates and approvers. The one-in-force rule is enforced at the DATABASE level, not only in application code: breach_event's schema carries a STORED generated column in_force_indicator_id (the indicator id while status = 'approved' AND effective_to IS NULL, else NULL) with a UNIQUE index on it, so a second in-force approval for one indicator is impossible even under a concurrent API or a bug in the write path."
         },
         {
           "id": "5.4",
           "description": "Retain all prior threshold versions (never delete) for auditability",
-          "status": "pending"
+          "status": "done",
+          "notes": "Done 2026-08-28. Nothing is ever overwritten or deleted. A new approval SUPERSEDES its predecessor: the old row keeps its effective_from and status becomes 'superseded' with effective_to set to the day the new version took effect. Withdrawal is the same shape - status 'withdrawn' with withdrawn_by, withdrawn_at and a mandatory reason - so a threshold leaving force is as traceable as one entering it. store.history(indicator_id) returns the full chain and store.in_force_on(date) answers 'which threshold was in force on this date, and who approved it?', which is the entire reason the stage exists. Covered by tests/test_signoff_and_breach.py and by campaign checks SO-01 to SO-06."
         }
-      ]
+      ],
+      "notes": "Sign-off is BUILT and in use as of 2026-08-28. Five gates, none skippable by a flag: chosen, validation, record (NG-03), classification, approver. Approvals are effective-dated and versioned, superseded versions are retained, and one-in-force per indicator is guaranteed by a generated column plus a UNIQUE index rather than by application code alone. Self-approval is permitted in a pilot but never silently - it requires a written reason and is recorded as such.\n\nWHAT REMAINS IS NOT CODE. Three chosen thresholds (SAE-KRI-006, IAM-KRI-001, IAM-KRI-007) are blocked on exactly two fields each: the residual-risk consequence and the second-line reviewer. Neither exists anywhere in the source library and neither is defaulted, because inventing either would put fabricated governance content behind a named approval. 'python main.py signoff --gaps' names each one and prints the command that supplies it."
     },
     {
       "id": "stage_6",
@@ -300,14 +303,15 @@
           "id": "6.3",
           "description": "Trigger breach handling on Amber/Red: issue logging plus automatic notification to risk/control owner and second line",
           "status": "done",
-          "notes": "Done 2026-08-27. stage6_tracking/breach.py plus the breach_event table, reached by 'python main.py breaches' (--scan, --ack, --close, --all). A recorded value that evaluates Red - or three consecutive ambers, which convert to Red - raises a durable event carrying the threshold's own breach action, escalation route, accountable owner and residual-risk consequence, plus a flag for whether the paper's 5x5 impact-and-likelihood reassessment is required. Reassessment is inferred from regulatory/financial/availability impact in the indicator AND its linked risk, and is assumed REQUIRED where the category cannot be determined: an unnecessary reassessment costs an hour, a missed one costs a regulatory finding. A breach requiring a reassessment CANNOT BE CLOSED until that is confirmed - otherwise closing it would lose the governed follow-up the use case exists to produce. Keyed on (indicator, period) so correcting a value corrects its breach rather than raising a second one, and a value corrected back below Red closes the event automatically with the reason. WHAT IT DELIBERATELY DOES NOT DO, and says so where a user reads it: it sends no email and posts to no channel. Transport is an integration with the bank's systems; a register that implied somebody had been told would be worse than the gap it replaced. What it guarantees is that no breach is lost, every breach names who must act, and the outstanding ones are listable at any time."
+          "notes": "Done 2026-08-28. CORRECTS AN EARLIER OVERSTATEMENT: this task was marked done on 2026-08-27 on the strength of the breach register alone, but its description says 'plus automatic notification to risk/control owner and second line' and no notification existed. Logging and notification are both built now.\n\nLOGGING: stage6_tracking/breach.py plus the breach_event table, reached by 'python main.py breaches' (--scan, --ack, --close, --all, --notify). A value that evaluates Red - or three consecutive ambers, which convert to Red - raises a durable event carrying the threshold's own breach action, escalation route, accountable owner and residual-risk consequence, plus a flag for whether the paper's 5x5 impact-and-likelihood reassessment is required. It cannot be closed while that reassessment is outstanding.\n\nNOTIFICATION: stage6_tracking/notify.py, a pluggable transport, because the last hop depends on the bank's own mail infrastructure. 'outbox' (default) writes each message to exports/breach_notifications/ and records it QUEUED - deliberately NOT delivered; 'smtp' emails via SMTP_HOST to NOTIFY_TO and records SENT with the server's response, or FAILED with the error, retried on the next run rather than raised; 'none' records SKIPPED. Every outcome, its recipients, its timestamp and its attempt count are written to the breach row, so 'was anyone actually notified about this breach?' has an answer.\n\nTHE RULE IT OBEYS: nothing is recorded as delivered unless a transport accepted it. An alerting feature that logs success while sending nothing is worse than having none, because everybody then assumes somebody was told. Covered by 33 assertions in tests/test_notify.py and by campaign checks BR-03 and BR-05 to BR-08.\n\nSTILL NOT DONE: posting to a channel (Teams/Slack) and paging. The escalation route is prose - 'IAM Forum; STRM dashboard; Red breaches to STRM and applicable risk committee' - and is not parsed into mailboxes: it is carried in the message body where a person reads it, because guessing an address from a forum name would send governance mail to nobody, silently."
         },
         {
           "id": "6.4",
           "description": "Route escalations (residual-risk reassessment, committee escalation for severe breaches)",
           "status": "pending"
         }
-      ]
+      ],
+      "notes": "Value recording, band evaluation, the breach register and breach notification all work as of 2026-08-28. A recorded Red raises a governed event that names who must act, obliges a 5x5 reassessment where the impact category requires one, refuses to close while that is outstanding, and now delivers a notification whose outcome is recorded honestly.\n\nWHAT REMAINS: automated ingestion from source systems on each indicator's defined frequency (6.1), and committee routing for severe breaches (6.4). Observations are entered by hand today - 14 across 6 indicators - which is enough for the statistical route to work on real data (SOC-KRI-006 is in force on a mean computed from recorded values) and not enough for the rest of the library."
     },
     {
       "id": "stage_7",

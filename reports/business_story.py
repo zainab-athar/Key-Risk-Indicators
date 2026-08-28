@@ -458,6 +458,6 @@ STAGES = [
     ("2", "Find candidate indicators", "done"),
     ("3", "Human review and decision", "done"),
     ("4", "Threshold derivation", "done"),
-    ("5", "Formal sign-off", "not built"),
+    ("5", "Formal sign-off", "done"),
     ("6", "Live tracking", "partly built"),
 ]

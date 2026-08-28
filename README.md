@@ -20,7 +20,7 @@ database rather than taken from the model's reply.
 python -m pip install -r requirements.txt
 cp .env.example .env          # then fill in OPENROUTER_API_KEY and KRI_DB_PASS
 python main.py setup          # creates the Stage 3 review tables (safe, additive)
-python main.py test           # 300 assertions — offline, no database, no AI
+python main.py test           # 371 assertions — offline, no database, no AI
 python main.py doctor         # confirms everything is wired up
 python main.py                # the guided session — start here
 ```
@@ -44,6 +44,11 @@ python main.py                        # interactive menu; you can also just type
 | `python main.py thresholds` | **Stage 4** — see threshold options, choose one, set a recording frequency |
 | `python main.py thresholds --explain` | how the four derivation routes are chosen |
 | `python main.py record` / `track` | enter a measured value / the tracking table |
+| `python main.py signoff` | **Stage 5** — approve a chosen threshold: five gates, effective-dated and versioned |
+| `python main.py signoff --gaps` | what each waiting threshold still needs, and **who can supply it** |
+| `python main.py signoff --explain` | the five gates and why each exists |
+| `python main.py breaches` | the breach register — every Red, who must act, and whether they were told |
+| `python main.py breaches --notify` | deliver the outstanding notifications (`--dry-run` to see them first) |
 | `python main.py doctor` | health check. Run this first if anything misbehaves |
 | `python main.py init-db` | **first run** — build the whole database from the source workbook |
 | `python main.py setup` | create/repair the review + threshold tables (additive — cannot lose a decision) |
@@ -67,7 +72,9 @@ stage0_data/       Excel -> MySQL: schema, loader, threshold parser, verify, exp
 stage2_search/     ranking + the three guards: search, dq, dedupe, cli
 stage3_review/     the human check: review, store (a writer), schema
 stage4_thresholds/ the threshold engine: binding, calculator, recommend, validate, engine
-stage6_tracking/   record values + the tracking table: store, evaluate
+stage5_signoff/    the approval gates: signoff, store, schema
+stage6_tracking/   record values, the register, notification: store, evaluate,
+                   breach, notify
 reports/           Excel deliverables: implementation_workbook, demo_workbook
 tests/             the automated suite — pure functions only, no DB, no AI
 Data/              the source spreadsheet the loader reads
@@ -120,10 +127,67 @@ a proposal.
 `python main.py thresholds --explain` prints this. `--demo-calc "12,15,9,…"` proves the
 arithmetic on a series you supply.
 
-**`indicator_observation` is deliberately empty**, so the statistical route currently
-refuses for want of data — nothing here invents a history, because a fabricated one would
-produce a real-looking threshold with no basis. The binding and zero-tolerance routes need
-no history and work today. Populating observations is Stage 6.
+**Observations are entered by hand, and there are 14 of them across 6 indicators.** The
+statistical route works — `SOC-KRI-006` is in force on a mean computed from real recorded
+values — but it refuses for any indicator without enough history rather than estimating one.
+Nothing here invents a history, because a fabricated one would produce a real-looking
+threshold with no basis. Automated data feeds are the remaining Stage 6 work.
+
+## Stage 5 — what sign-off guarantees
+
+Approving a threshold turns a proposal into **the rule**: effective-dated, versioned, with a
+named approver. Five gates, and none can be skipped by a flag.
+
+| Gate | Refuses |
+|---|---|
+| `chosen` | Approving something no reviewer selected — that would make sign-off the *first* human act in the chain rather than the last |
+| `validation` | A threshold the validator rejected. Approving it would put the bank's name to a figure the system itself refuses |
+| `record` | An incomplete NG-03 minimum record. A rule whose breach action, escalation route, residual-risk consequence and provenance are unrecorded cannot be challenged, tested or audited |
+| `classification` | An unresolved zero-tolerance candidate. Approving it settles by accident whether its amber band is a legitimate tier or is dilution |
+| `approver` | An unnamed approver, or a **self-approval with no written reason**. One person may set and approve in a pilot, but never silently |
+
+An approval **supersedes** rather than replaces: the old row keeps its `effective_from` and
+gains an `effective_to`. That is what lets anyone ask *"which threshold was in force on this
+date, and who approved it?"* and get an answer — the whole reason for having the stage.
+
+`python main.py signoff --gaps` separates the fields the system can derive for itself from
+the ones only a risk owner can answer, because a refusal that lumps them together makes an
+ordinary data gap look like a defect. Two fields are owner decisions and are never defaulted:
+the **residual-risk consequence** and the **second-line reviewer**. Neither exists anywhere
+in the source library, and inventing either would put fabricated governance content behind a
+named approval.
+
+## Stage 6 — a breach becomes an event, and someone is told
+
+A single Red — **or** three consecutive ambers escalating to Red — raises a durable
+`breach_event` carrying the threshold's own breach action, escalation route and accountable
+owner. It stays open until a named person acknowledges it, and it **cannot be closed** while
+a required 5×5 impact-and-likelihood reassessment is outstanding.
+
+Delivery is a pluggable transport, because the last hop depends on the bank's own mail
+infrastructure:
+
+| `NOTIFY_TRANSPORT` | Records | Behaviour |
+|---|---|---|
+| `outbox` *(default)* | `QUEUED` | Writes to `exports/breach_notifications/`. **Deliberately not "sent"** — an operator or scheduled job posts them on |
+| `smtp` | `SENT` / `FAILED` | Emails via `SMTP_HOST` to `NOTIFY_TO`. A failure is recorded and retried next run, never raised |
+| `none` | `SKIPPED` | For a machine that must not send |
+
+**The rule this obeys: nothing is recorded as delivered unless a transport accepted it.** An
+alerting feature that logs success while sending nothing is worse than having none, because
+everybody then assumes somebody was told. Every outcome is written to the breach row, so
+*"was anyone actually notified about this?"* has an answer instead of an assumption.
+
+The escalation route is prose — *"IAM Forum; STRM dashboard; Red breaches to STRM and
+applicable risk committee"* — so it is carried in the message **body** where a person reads
+it, and delivery goes to the configured list. A breach owner recorded as an email address is
+added; one recorded as a job title is not guessed at.
+
+```bash
+python main.py breaches --scan              # re-derive the register from recorded values
+python main.py breaches --notify --dry-run   # who would be told, sending nothing
+python main.py breaches --notify             # attempt delivery, record the outcome
+```
 
 ## Stages
 
@@ -134,9 +198,10 @@ no history and work today. Populating observations is Stage 6.
 | 2 — Search Tool | 🔄 core done | Risk in, vetted shortlist out. Measuring precision against SME labels is still open |
 | 3 — Human Check | ✅ done | Accept / reject / defer per candidate, with a full audit trail |
 | 4 — Threshold Engine | 🔄 core done | All four routes + validation built. Statistical route waits on observed history (Stage 6) |
-| 6 — Live Tracking | 🔄 partial | Manual value recording + green/amber/red evaluation work. Auto-feeds and breach alerts do not |
-| 9 — Packaging | 🔄 core done | REST API (18 endpoints) + consolidated docs. Automated tests outstanding |
-| 5, 7, 8 | ⏳ pending | Sign-off, testing, pilot |
+| 6 — Live Tracking | 🔄 partial | Value recording, green/amber/red evaluation, the breach register and breach notification all work. Automated data feeds do not |
+| 9 — Packaging | ✅ core done | REST API (18 endpoints) + consolidated docs + 371 offline assertions and a 126-check campaign |
+| 5 — Sign-off | ✅ done | Five non-skippable approval gates; effective-dated, versioned approvals; superseded versions retained |
+| 7, 8 | ⏳ pending | Formal UAT, pilot |
 
 `python main.py status -v` prints this live from `steps.json`.
 
@@ -167,6 +232,12 @@ confirmation, and why plain `setup` never touches it.
 - **All 80 data owners, data sources and threshold bases are AI-suggested placeholders**
   and are stamped `** UNCONFIRMED **` wherever a reviewer sees them. Confirming them is
   Stage 1.
+- **The test campaign writes to the same governance tables reviewers read**, so it removes
+  its own artefacts at the end (`tests/teardown.py`, keyed on the principals it
+  authenticates as — never on dates). It did not always: fourteen runs had left fourteen
+  chosen thresholds behind, the newest was the *live* threshold for `IAM-RAI-020`, and it had
+  raised a breach event that read as a real outstanding breach. Run with `--keep-data` to
+  inspect a run's data, then `python -m tests.teardown`.
 - **The whole catalogue goes into every prompt.** Fine at 80 indicators; at several
   hundred it will degrade ranking and inflate cost, so expanding coverage needs a
   narrowing step first.
@@ -178,7 +249,7 @@ confirmation, and why plain `setup` never touches it.
 | [`Docs/IMPLEMENTATION.md`](Docs/IMPLEMENTATION.md) | architecture, the full pipeline, every table and column, inputs/outputs, diagrams, design decisions and their reasons |
 | [`Docs/API.md`](Docs/API.md) | all 18 endpoints with copy-paste curl commands, request/response shapes, status codes |
 | [`Docs/TEST_SUMMARY.md`](Docs/TEST_SUMMARY.md) | the test result for a business reader: what was tested, what it means, what is still open |
-| [`Docs/TEST_RESULTS.md`](Docs/TEST_RESULTS.md) | the full test record - all 120 checks with every field, and how to reproduce them |
+| [`Docs/TEST_RESULTS.md`](Docs/TEST_RESULTS.md) | the full test record - all 126 checks with every field, and how to reproduce them |
 | [`Docs/COMMANDS.md`](Docs/COMMANDS.md) | **every command in one place** — all 21 CLI commands with their flags, the flat menu, all 18 API endpoints, and the commands that demonstrate each governance control |
 | [`Docs/RUNBOOK.md`](Docs/RUNBOOK.md) | setup on a fresh machine, daily use, a demo script, troubleshooting |
 | [`Docs/CODE_REVIEW_RESPONSE.md`](Docs/CODE_REVIEW_RESPONSE.md) | the response to the code review: what changed, the four real defects the new test suite exposed, and every command to verify them |

@@ -58,7 +58,7 @@ without it warnings fall back to a weaker wording-only comparison.
 
 ```powershell
 $env:PYTHONIOENCODING = "utf-8"
-python main.py test          # 300 assertions, no database or AI needed
+python main.py test          # 371 assertions, no database or AI needed
 python main.py doctor        # is everything actually wired up?
 ```
 
@@ -135,8 +135,8 @@ Useful for scripting, capturing output, or jumping straight to one tool.
 
 | Command | Does | Cost |
 |---|---|---|
-| `python main.py test` `-v` | the automated suite — 300 assertions over the deterministic core. **Run before every push** | instant, offline, free |
-| `python main.py campaign` `--no-ai` `--no-api` | the **full campaign** — 120 checks across 15 perspectives against the real deployment (CLI, database, HTTP, model provider). **Run before a release** | minutes; makes model calls |
+| `python main.py test` `-v` | the automated suite — 371 assertions over the deterministic core. **Run before every push** | instant, offline, free |
+| `python main.py campaign` `--no-ai` `--no-api` | the **full campaign** — 126 checks across 15 perspectives against the real deployment (CLI, database, HTTP, model provider). **Run before a release** | minutes; makes model calls |
 | `python main.py doctor` | health check — run this first if anything misbehaves | instant |
 | `python main.py init-db` | **first run** — build the whole database from the workbook | ~10s |
 | `python main.py setup` | create/repair the review + threshold tables only (additive) | instant |

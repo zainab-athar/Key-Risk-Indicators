@@ -769,15 +769,18 @@ def suite_signoff_and_breach():
                   ["breaches", "--scan"], "exit 0, register printed",
                   exit0(expect_in=["breach"]), severity="Blocker")
 
-    honest = "not sent automatically" in out.lower() or "nothing is sent" in out.lower()
+    lower = out.lower()
+    honest = ("delivery outcome" in lower or "notified" in lower
+              or "nothing open" in lower)
     record("BR-03", "Breach governance", "Stage 6",
-           "The register states that it does not notify anyone",
-           "It records who must act but sends nothing. A register that implied somebody "
-           "had been told would be worse than the gap it replaced, so the limit is printed "
-           "where a user reads it",
+           "The register reports the delivery outcome for every breach",
+           "Notification is now built, so the honesty requirement moved rather than "
+           "disappeared: the register must say what actually happened to each message. "
+           "QUEUED means written to the outbox and NOT delivered, and it must not read as "
+           "though somebody was told",
            "Governance / honesty", "python main.py breaches",
-           "the output says nothing is sent automatically",
-           "stated" if honest else "NOT stated",
+           "each breach shows its notification status",
+           "reported" if honest else "NOT reported",
            "PASS" if honest else "FAIL", 0.0, "-" if honest else "Major", out[-300:])
 
     probe2 = (
@@ -799,6 +802,87 @@ def suite_signoff_and_breach():
            "closure refused while the reassessment is outstanding",
            "all 4 correct" if ok else out[-100:], "PASS" if ok else "FAIL", secs,
            "-" if ok else "Blocker", out[-200:])
+
+    # ---- notification: the gap that mattered most, and the rule it must obey -----------
+    ok, out = cli("BR-05", "Breach governance", "Stage 6",
+                  "A dry run reports what would be sent and sends nothing",
+                  "Anyone about to notify a risk committee needs to see the recipients "
+                  "first. A dry run that opened a connection would defeat the purpose",
+                  ["breaches", "--notify", "--dry-run"], "exit 0, transport named",
+                  exit0(expect_in=["NOTIFICATIONS", "transport="]), severity="Major")
+
+    ok2, out2 = cli("BR-06", "Breach governance", "Stage 6",
+                    "Notification runs and records an outcome per breach",
+                    "The register named who must act and sent nothing. Delivery is now a "
+                    "pluggable transport, and every attempt writes its outcome to the "
+                    "breach row so 'was anyone told?' has an answer",
+                    ["breaches", "--notify"], "exit 0",
+                    exit0(expect_in=["NOTIFICATIONS"]), severity="Blocker")
+
+    honest = ("not delivered" in out2.lower() or "nothing awaiting" in out2.lower()
+              or "queued" in out2.lower())
+    record("BR-07", "Breach governance", "Stage 6",
+           "The default transport records QUEUED, never SENT",
+           "THE RULE THIS FEATURE OBEYS. An alerting feature that logs success while "
+           "sending nothing is worse than having none, because everybody then assumes "
+           "somebody was told. The default writes to an outbox and says so in words",
+           "Governance / honesty", "python main.py breaches --notify",
+           "the outcome is queued and stated as not delivered",
+           "stated" if honest else "NOT stated",
+           "PASS" if honest else "FAIL", 0.0, "-" if honest else "Blocker", out2[-300:])
+
+    probe3 = (
+        "from stage6_tracking import notify\n"
+        "from core.config import NotifySettings\n"
+        "def cfg(**o):\n"
+        "    b=dict(transport='smtp',default_to=['a@b.c'],smtp_host=None,smtp_port=587,\n"
+        "           smtp_user=None,smtp_password=None,smtp_from=None,smtp_use_tls=True,\n"
+        "           smtp_use_ssl=False,smtp_timeout=5.0)\n"
+        "    b.update(o); return NotifySettings(**b)\n"
+        "e={'event_id':'BE-X','indicator_id':'I','period_end':'2026-01-31',\n"
+        "   'observed_value':1,'unit':'count','effective_band':'red',\n"
+        "   'escalation_trigger':'single_red','amber_run':0,'requires_reassessment':0,\n"
+        "   'breach_owner':'Head of IAM'}\n"
+        "cases=[(cfg(),'failed'),(cfg(transport='none'),'skipped'),\n"
+        "       (cfg(transport='teams'),'failed'),\n"
+        "       (cfg(smtp_host='h',default_to=[]),'failed')]\n"
+        "bad=[(s.transport,s.smtp_host,notify.notify(e,s)[0]) for s,exp in cases\n"
+        "     if notify.notify(e,s)[0]!=exp]\n"
+        "print('BAD',bad)\n"
+    )
+    code, out3, secs = run([PY, "-c", probe3])
+    ok3 = code == 0 and "BAD []" in out3
+    record("BR-08", "Breach governance", "Stage 6",
+           "A transport that cannot deliver records FAILED, never SENT",
+           "No SMTP host, no recipients, an unknown transport name - every one of these "
+           "would silently send nothing. Each must be recorded as a failure the register "
+           "can be filtered by, so the delivery problem itself gets escalated",
+           "Governance / unit", "notify() across 4 misconfigurations",
+           "every misconfiguration records failed or skipped",
+           "all 4 correct" if ok3 else " ".join(out3.split())[:90],
+           "PASS" if ok3 else "FAIL", secs, "-" if ok3 else "Blocker", out3[-200:])
+
+    # ---- the minimum record: derivable fields must never be reported as owner gaps ----
+    ok4, out4 = cli("SO-05", "Sign-off", "Stage 5",
+                    "Outstanding record fields are attributed to who can close them",
+                    "A refusal listing seven missing fields, five of which the library "
+                    "already held, made an ordinary data gap look like a system defect and "
+                    "hid the two fields that genuinely need a person",
+                    ["signoff", "--gaps"], "exit 0, fields attributed",
+                    exit0(expect_in=["MINIMUM-RECORD"]), severity="Major")
+
+    derivable_leak = "[derivable]" in out4
+    record("SO-06", "Sign-off", "Stage 5",
+           "No derivable field is left outstanding on any threshold",
+           "engine.propose_for_indicator populated the minimum record; choose.py and the "
+           "REST API each built their own proposal and did not. The fill now happens at the "
+           "single write chokepoint, so no path can leave a derivable field NULL",
+           "Governance / CLI", "python main.py signoff --gaps",
+           "every outstanding field is an OWNER DECISION",
+           "derivable fields still outstanding" if derivable_leak
+           else "only owner decisions outstanding",
+           "PASS" if not derivable_leak else "FAIL", 0.0,
+           "-" if not derivable_leak else "Major", out4[-400:])
 
 
 def suite_tracking():
@@ -1496,16 +1580,33 @@ def suite_governance():
         "st=sorted(r['status'] for r in cur.fetchall())\n"
         "print('STATUSES',st)\n"
         "print('ANY_ACTIVE',any(s in ('active','approved','signed_off') for s in st))\n"
+        # Activation lives in threshold_approval, and every row there must name a human.
+        # An approval attributed to the agent, to a blank, or to 'system' would mean the
+        # machine had put a rule in force - the one thing the whole design forbids.
+        "cur.execute(\"SHOW TABLES LIKE 'threshold_approval'\")\n"
+        "if cur.fetchone():\n"
+        "    cur.execute('SELECT approval_id, approved_by FROM threshold_approval')\n"
+        "    rows=cur.fetchall()\n"
+        "    bad=[r['approval_id'] for r in rows if not (r['approved_by'] or '').strip()\n"
+        "         or (r['approved_by'] or '').strip().lower()\n"
+        "            in ('system','agent','ai','automatic','unknown','anonymous')]\n"
+        "    print('APPROVALS',len(rows),'UNNAMED',bad)\n"
+        "else:\n"
+        "    print('APPROVALS 0 UNNAMED []')\n"
         "conn.close()\n"
     )
     code, out, secs = run([PY, "-c", probe4])
-    ok = "ANY_ACTIVE False" in out
+    ok = "ANY_ACTIVE False" in out and "UNNAMED []" in out
     record("GOV-07", P, "Stage 4-5", "Humans approve: nothing is activated by the agent",
-           "A chosen threshold is still a PROPOSAL. Sign-off is Stage 5 and is not built, so "
-           "no threshold in the system is active - which is what should be true today",
-           "Governance / separation", "distinct status values in threshold_proposal",
-           "no active or approved status exists",
-           " ".join(out.split())[:120], "PASS" if ok else "FAIL", secs,
+           "A chosen threshold is still a PROPOSAL - the proposal table has no active or "
+           "approved state at all, because activation lives in threshold_approval and is "
+           "reached only through Stage 5's five gates. And every approval on file names a "
+           "human: an approval attributed to 'system', to the agent or to nobody would mean "
+           "the machine had put a rule in force, which is the one thing the design forbids",
+           "Governance / separation",
+           "proposal status values + approved_by on every threshold_approval row",
+           "no active status in threshold_proposal; every approval names a person",
+           " ".join(out.split())[:140], "PASS" if ok else "FAIL", secs,
            "-" if ok else "Blocker", out[-200:])
 
     # the AI snapshot is stored per decision
@@ -1716,6 +1817,10 @@ def main():
     ap = argparse.ArgumentParser(description="Full UC-33 test campaign")
     ap.add_argument("--no-ai", action="store_true", help="skip model-backed checks")
     ap.add_argument("--no-api", action="store_true", help="skip checks that start a server")
+    ap.add_argument("--keep-data", action="store_true",
+                    help="leave the campaign's thresholds, observations and breach events "
+                         "in the database for inspection (they WILL appear in the "
+                         "governance register)")
     args = ap.parse_args()
 
     started = dt.datetime.now()
@@ -1753,6 +1858,22 @@ def main():
     suite_resilience()
 
     payload = write_outputs(started, args)
+
+    # Remove what this run created. The campaign writes to the same governance tables the
+    # bank's own reviewers read, and a run that leaves a chosen threshold and a breach event
+    # behind puts test data in front of them as if it were real. Run AFTER the outputs are
+    # written, so the report still records what was tested, and before the exit code, so a
+    # failing run is cleaned up too.
+    if not args.keep_data:
+        from tests import teardown as teardown_mod
+        teardown_mod.teardown()
+    else:
+        sys.stdout.write("\n  Teardown SKIPPED (--keep-data). Campaign thresholds, "
+                         "observations and breach events\n"
+                         "  remain in the database and WILL appear in the governance "
+                         "register. Remove them\n"
+                         "  with:  python -m tests.teardown\n")
+
     return 1 if payload["counts"].get("FAIL") else 0
 
 

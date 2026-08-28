@@ -738,14 +738,26 @@ superseded, because exactly one threshold may be current per indicator.
 
 ### The gaps, plainly
 
-1. **No sign-off (Stage 5).** No approval, effective dates or versioning. **Nothing is
-   active.** The natural next piece of code.
-2. **No automated tests.** Every endpoint and route was exercised manually and recorded, but
-   nothing catches a regression. The deterministic modules (`calculator`, `validate`,
-   `evaluate`, `textsim`) need no model or database and are the cheapest place to start; the
-   API services already take injectable providers so they can be faked.
+1. ~~**No sign-off (Stage 5).**~~ **BUILT.** Five non-skippable gates (`chosen`,
+   `validation`, `record`, `classification`, `approver`); approvals are effective-dated and
+   versioned; superseded versions are retained, never overwritten; one-in-force per
+   indicator is enforced by a generated column plus a UNIQUE index rather than by
+   application code alone. Self-approval is permitted in a pilot but requires a written
+   reason and is recorded as one.
+2. ~~**No automated tests.**~~ **BUILT.** 371 offline assertions (`python main.py test` -
+   no database, no model, no network) plus a 126-check campaign against the real deployment
+   (`python main.py campaign`), which cleans up its own artefacts afterwards so test data
+   never appears in the governance register.
 3. **No automatic data feeds.** Values are typed by a human.
-4. **No breach alerts.** The table shows RED; nobody is told. Depends on Stage 5.
+4. ~~**No breach alerts.**~~ **BUILT.** A Red - or three consecutive ambers - raises a
+   durable `breach_event` naming the breach action, escalation route and accountable owner,
+   which cannot be closed while a required 5x5 reassessment is outstanding. Notification is
+   a pluggable transport: the default writes to `exports/breach_notifications/` and records
+   **QUEUED, not sent**; `NOTIFY_TRANSPORT=smtp` delivers by email and records the server's
+   response; a failure is recorded and retried rather than raised. Nothing is ever recorded
+   as delivered unless a transport accepted it. *Still open:* posting to Teams/Slack, and
+   parsing the prose escalation route into mailboxes (it is carried in the message body
+   instead).
 5. **No way to create a new indicator.** Stage 2 can say *"you need one"* but nothing can add
    it. **The weakest link in the loop.**
 6. **Coverage is technology-only.** 0 conduct, 0 operational-loss, ~0 resilience indicators,

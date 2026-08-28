@@ -109,9 +109,43 @@ def save_chosen_proposal(conn, proposal, when=None, max_attempts=5):
     raise RuntimeError("could not allocate a proposal id")    # pragma: no cover
 
 
+def _fill_minimum_record(cur, proposal):
+    """Derive the minimum-record fields that CAN be derived, at the moment of writing.
+
+    WHY HERE AND NOT ONLY IN THE ENGINE. engine.propose_for_indicator() already calls
+    record.populate(), but it is not the only path that writes a proposal: choose.py builds
+    its own dict from a selected option, and the REST API builds another. Both wrote
+    proposals with breach_action, escalation_route, breach_owner, provenance and
+    next_review_date left NULL - even though the indicator carried all of them - so a
+    threshold could reach the sign-off gate reported as failing NG-03 on fields the system
+    could have filled itself. That is the worst kind of gap: it looks like missing owner
+    data and hides the two fields that genuinely need a human.
+
+    This is the one chokepoint every write passes through, so putting it here means no
+    future caller can reintroduce the same omission. record.populate() never overwrites a
+    value already on the proposal, so a human-supplied residual-risk consequence still
+    outranks anything derivable, and re-running it is harmless.
+    """
+    from stage4_thresholds import record as record_mod
+
+    indicator_id = proposal.get("indicator_id")
+    if not indicator_id:
+        return proposal
+    derivable = ("breach_action", "escalation_route", "breach_owner",
+                 "source_provenance", "next_review_date")
+    if all(proposal.get(f) for f in derivable):
+        return proposal
+    cur.execute("SELECT * FROM indicator WHERE indicator_id = %s", (indicator_id,))
+    indicator = cur.fetchone()
+    if not indicator:
+        return proposal
+    return record_mod.populate(proposal, indicator)
+
+
 def _insert_proposal(cur, proposal, when=None):
     """Insert the header and its conditions. No commit - the caller owns the transaction."""
     proposal_id = proposal["proposal_id"]
+    proposal = _fill_minimum_record(cur, proposal)
     header = {c: proposal.get(c) for c in HEADER_COLS}
     header.update({
         "proposal_id": proposal_id,

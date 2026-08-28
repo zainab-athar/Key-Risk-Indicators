@@ -594,12 +594,28 @@ def build(_argv=None):
                   widths=[1.35, 1.15, 1.7, 1.0, 1.2], band_col=None)
         else:
             body(doc, "No breaches are currently recorded.")
-        body(doc, "**Two things it does not do, stated plainly.** It does not send email or "
-                  "post to a channel — connecting it to the bank's own systems is a "
-                  "separate integration, and a register that implied somebody had been told "
-                  "would be worse than the gap it replaced. And it does not perform the "
-                  "reassessment; it detects that one is due, says why, and refuses to let "
-                  "the breach be closed until somebody confirms it was done.")
+        body(doc, "**Who gets told.** A notification is generated for every breach, "
+                  "carrying the breach action, the escalation route and the accountable "
+                  "owner. How it leaves the machine is configurable, because the last step "
+                  "depends on the bank's own mail infrastructure. By default it is written "
+                  "to an outbox for collection and recorded as **queued — not delivered**. "
+                  "Pointed at a mail server it is sent, and the server's response is "
+                  "recorded; if the server is unreachable that is recorded as a failure and "
+                  "retried, not silently dropped.")
+        body(doc, "**The rule this follows is worth stating on its own.** Nothing is ever "
+                  "recorded as delivered unless something actually accepted it. A system "
+                  "that logged a successful alert while sending nothing would be worse than "
+                  "having no alerting at all, because everybody would then assume somebody "
+                  "had been told. Every outcome is written against the breach, so the "
+                  "question *“was anyone actually notified about this?”* has an "
+                  "answer rather than an assumption.")
+        body(doc, "**What it still does not do.** It does not post to Teams or Slack, it "
+                  "does not page anyone, and it does not read the escalation route as an "
+                  "address list — that route is prose (*“IAM Forum; STRM dashboard; Red "
+                  "breaches to STRM and applicable risk committee”*), so it is carried "
+                  "in the message for a person to read rather than guessed at. It also does "
+                  "not perform the reassessment; it detects that one is due, says why, and "
+                  "refuses to let the breach be closed until somebody confirms it was done.")
         body(doc, "A breach can also be raised by **persistence** rather than by a single "
                   "reading: three consecutive amber periods convert to Red, because an "
                   "indicator that sits at amber quarter after quarter is a control that has "
@@ -694,9 +710,13 @@ def build(_argv=None):
           [[t["indicator_id"], trim(t["name"], 46), t["value"], t["band"]]
            for t in facts["tracking"]],
           widths=[1.0, 3.35, 1.0, 0.85], band_col=3)
-    body(doc, "A red status here is information, not an alarm — nobody is notified "
-              "automatically, because that part is not built yet. Acting on it is currently "
-              "a human responsibility.", italic=True, size=10, colour=GREY)
+    body(doc, "A red status here does not stay a colour on a table. It raises a breach "
+              "event that names who must act and what they must do, and a notification is "
+              "generated for them — see §4.9. What the notification does NOT do is claim to "
+              "have arrived: with the default transport it is written to an outbox and "
+              "recorded as queued, never as sent, because a system that logged a delivery "
+              "it never made would leave everyone assuming somebody had been told.",
+         italic=True, size=10, colour=GREY)
 
     # ================= 8. data findings =================
     heading(doc, "8.  Three things the system found in the bank's own data")
@@ -724,9 +744,10 @@ def build(_argv=None):
               "angles. The recommendation is a **supervised pilot in one department**, on "
               "four conditions:")
     table(doc, ["", "Condition", "Why"],
-          [["1", "A named person remains accountable for every threshold",
-            "Formal sign-off is not built, so accountability has to sit outside the system "
-            "for now."],
+          [["1", "Every threshold in the pilot is put through formal sign-off",
+            "Sign-off is built and its five gates cannot be skipped — but a threshold only "
+            "becomes the rule once somebody actually approves it, and three are still "
+            "waiting on two fields only a risk owner can supply."],
            ["2", "Access to the service is restricted before anyone else can reach it",
             "Left open, it records decisions against “anonymous”, which defeats "
             "the audit trail."],
@@ -739,15 +760,17 @@ def build(_argv=None):
 
     body(doc, "The next three build increments, in order of value:")
     table(doc, ["", "Next", "What it unlocks"],
-          [["1", "Deliver the breach notification",
-            "The register already knows who must act on each breach. Connecting it to email "
-            "or Teams means a Red reaches somebody without waiting to be noticed."],
-           ["2", "Confirm the zero-tolerance catalogue with owners",
+          [["1", "Confirm the zero-tolerance catalogue with owners",
             "34 indicators are nominated and none confirmed, so no threshold may currently "
-            "use the zero-tolerance route at all."],
-           ["3", "Expand the library beyond Security & Technology (Stage 1)",
+            "use the zero-tolerance route at all. This is a set of decisions, not a build."],
+           ["2", "Expand the library beyond Security & Technology (Stage 1)",
             "Now the main limit on usefulness — the agent correctly declines risks from "
-            "other domains because the indicators simply are not there."]],
+            "other domains because the indicators simply are not there."],
+           ["3", "Connect the notification to the bank's mail server, and the data feeds "
+                 "to the source systems",
+            "Notification is built and configurable; today it writes to an outbox rather "
+            "than sending. And values are still typed in by hand, which is what limits "
+            "tracking to a handful of indicators."]],
           widths=[0.3, 2.2, 4.0])
 
     callout(doc, "The agent shortens the work and makes it defensible. It does not remove "

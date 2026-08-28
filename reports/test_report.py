@@ -472,15 +472,21 @@ def write_summary(data, stats):
       "visible before exposure rather than afterwards.\n")
     w("2. **Run one server process.** Two pieces of state are held in memory by design; the "
       "constraint is documented and the failure it prevents is an intermittent one.\n")
-    w("3. **Treat every output as a proposal.** Sign-off does not exist yet, so a named "
-      "person must remain accountable for each threshold outside the system.\n")
+    w("3. **Put every pilot threshold through formal sign-off.** Sign-off exists and its "
+      "five gates cannot be skipped, but a threshold only becomes the rule once somebody "
+      "approves it. Until then it is a proposal, and the system says so on its face.\n")
     w("4. **Give the three data findings an owner.** They are the bank's data, not the "
       "agent's, and they limit what any tool can do with the library.\n")
     w("")
-    w("The next build increments, in value order, are sign-off (Stage 5), breach alerting "
-      "(the rest of Stage 6), and expanding the library beyond Security & Technology "
-      "(Stage 1) — the last of which is what currently limits the agent's usefulness on a "
-      "risk from any other domain.\n")
+    w("The next increments, in value order, are two sets of DECISIONS rather than builds - "
+      "confirming the zero-tolerance catalogue with owners (34 nominated, none confirmed, "
+      "so no threshold may use that route today), and supplying the residual-risk "
+      "consequence and second-line reviewer for the three thresholds waiting on them - "
+      "then expanding the library beyond Security & Technology (Stage 1), which is what "
+      "currently limits the agent's usefulness on a risk from any other domain. What "
+      "remains on the code side is connecting notification to the bank's mail server and "
+      "the data feeds to the source systems: both are built and configurable, and both are "
+      "driven by hand today.\n")
 
     w("---\n")
     w("*Full evidence, including every command and its output, is in the companion document "

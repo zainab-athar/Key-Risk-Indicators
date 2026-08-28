@@ -40,6 +40,17 @@ ADDITIONS = {
         # incomplete record is visible on its face rather than looking finished
         ("record_gaps", "TEXT NULL"),
     ],
+    "breach_event": [
+        # WAS ANYONE ACTUALLY TOLD? Without these the register could name who must act
+        # while leaving no record of whether the message ever left the machine - and an
+        # alerting feature that cannot answer that question is not alerting.
+        ("notification_status",
+         "ENUM('pending','queued','sent','failed','skipped') NOT NULL DEFAULT 'pending'"),
+        ("notified_to", "TEXT NULL"),
+        ("notified_at", "DATETIME NULL"),
+        ("notification_detail", "TEXT NULL"),
+        ("notification_attempts", "INT NOT NULL DEFAULT 0"),
+    ],
     "indicator_observation": [
         # THE DENOMINATOR. Nearly every indicator here is a rate: "(count meeting the
         # criterion / total in-scope population) x 100". A statistical threshold computed

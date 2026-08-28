@@ -452,9 +452,11 @@ def build(_argv=None):
         s.row_of(["", "%s  %s" % (t["indicator_id"], t["name"]),
                   t["route"].replace("_", " "), t["frequency"], t["value"], t["band"]],
                  band_col=6, shade_row=(i % 2 == 1))
-    s.note("Sorted worst first. A red status here is INFORMATION, not an alarm — automatic "
-           "notification and escalation are not built yet, so acting on it is a human "
-           "responsibility today.", height=26)
+    s.note("Sorted worst first. A red here raises a breach event that names who must act "
+           "and what they must do, and generates a notification for them. By default that "
+           "notification is written to an outbox and recorded as QUEUED — never as sent — "
+           "because a system that logged a delivery it never made would leave everyone "
+           "assuming somebody had been told.", height=38)
     s.blank(10)
 
     # ============================= the statistical route, shown =============================

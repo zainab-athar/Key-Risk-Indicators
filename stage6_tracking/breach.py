@@ -4,6 +4,8 @@
     python main.py breaches --all           including acknowledged and closed
     python main.py breaches --ack BE-...    acknowledge one, as a named person
     python main.py breaches --close BE-...  close one, with a note
+    python main.py breaches --notify        deliver anything not yet notified
+    python main.py breaches --notify --dry-run   show what would go, send nothing
 
 WHAT THIS BUILDS. When a recorded value evaluates Red - or when three consecutive ambers
 convert to Red - a durable breach event is raised carrying the threshold's own breach
@@ -11,12 +13,21 @@ action, escalation route and accountable owner, plus a flag for whether the conc
 paper's 5x5 impact-and-likelihood reassessment is required. It stays open until a named
 person acknowledges it and closes it with a note.
 
-WHAT THIS DOES NOT DO, said plainly because the distinction matters: it does not send
-email, post to a channel, or page anyone. Transport is an integration with the bank's own
-systems, and a module that claimed to alert while sending nothing would be worse than the
-gap it replaced - it would let everyone assume somebody had been told. What it guarantees
-instead is that no breach is silently lost, every breach names who must act and what they
-must do, and the outstanding ones can be listed at any moment.
+HOW ANYONE IS TOLD. Delivery is a pluggable transport (see notify.py), because the last
+hop depends on the bank's own mail infrastructure and this project cannot assume it. The
+default transport writes each notification to exports/breach_notifications/ and records it
+as QUEUED - deliberately NOT as delivered - so nothing is ever claimed to have arrived that
+did not. Setting NOTIFY_TRANSPORT=smtp with SMTP_HOST and NOTIFY_TO sends by email and
+records SENT with the server's response; a failure is recorded as FAILED and retried on the
+next run rather than raised, so one unreachable server cannot stop the rest of the register
+being notified. Every outcome is written to the breach row, so "was anyone actually told
+about this breach?" has an answer instead of an assumption.
+
+WHAT THIS STILL DOES NOT DO: post to a channel, page anyone, or parse the escalation route
+into mailboxes. That route is prose - "IAM Forum; STRM dashboard; Red breaches to STRM and
+applicable risk committee" - so it is carried in the message body where a person reads it,
+and delivery goes to the configured distribution list. Guessing an address from a forum
+name would send governance mail to nobody, silently.
 
 WHY REASSESSMENT IS A FLAG AND NOT AN ACTION. The paper requires a KRI Red with
 regulatory, financial or availability impact to trigger a 5x5 reassessment of impact and
@@ -337,6 +348,10 @@ def main():
     ap.add_argument("--note", default=None)
     ap.add_argument("--reassessment-done", action="store_true",
                     help="confirm the 5x5 reassessment was performed")
+    ap.add_argument("--notify", action="store_true",
+                    help="attempt delivery for every breach awaiting a notification")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="with --notify, show what would be sent and send nothing")
     args = ap.parse_args()
     w = sys.stdout.write
 
@@ -368,6 +383,21 @@ def main():
             raised = scan(conn)
             w(f"\nScanned every threshold. {len(raised)} breach event(s) current.\n")
 
+        if args.notify:
+            from core.config import notify_settings
+            settings = notify_settings()
+            w(f"\n{'-' * W}\nNOTIFICATIONS  transport={settings.transport.upper()}"
+              + (f"  to={', '.join(settings.default_to)}" if settings.default_to
+                 else "  (no recipients configured - set NOTIFY_TO)") + "\n")
+            outcomes = dispatch(conn, dry_run=args.dry_run, w=w)
+            if not outcomes:
+                w("  Nothing awaiting a notification.\n")
+            elif settings.transport == "outbox" and not args.dry_run:
+                w("  QUEUED, NOT DELIVERED. The outbox transport writes each message to\n"
+                  "  exports/breach_notifications/ for collection - it is recorded as\n"
+                  "  queued, never as sent. Set NOTIFY_TRANSPORT=smtp with SMTP_HOST and\n"
+                  "  NOTIFY_TO to deliver by email.\n")
+
         rows = register(conn) if args.all else register(conn, status="open")
         title = "BREACH REGISTER" + ("" if args.all else " - OPEN ITEMS")
         w(f"\n{'=' * W}\n{title}\n{'=' * W}\n")
@@ -375,9 +405,15 @@ def main():
             w("Nothing open. Re-check with:  python main.py breaches --scan\n")
             return 0
 
-        w("NOTHING IS SENT AUTOMATICALLY. This register records every breach, who must\n"
-          "act, and what they must do. Transport (email, Teams) is an integration that\n"
-          "is not built - so acting on these is a human responsibility today.\n")
+        pending = sum(1 for e in rows
+                      if (e.get("notification_status") or "pending") in
+                      ("pending", "failed"))
+        w("Each breach below records who must act and what they must do. The 'notified'\n"
+          "line is the delivery outcome as it actually happened - QUEUED means the\n"
+          "message was written to the outbox and NOT delivered.\n")
+        if pending:
+            w(f"{pending} breach(es) have not been notified. Send them with:\n"
+              f"    python main.py breaches --notify\n")
         for e in rows:
             w(f"\n{'-' * W}\n{e['event_id']}  {e['indicator_id']}  "
               f"period ending {e['period_end']}\n")
@@ -398,6 +434,16 @@ def main():
                                ("residual risk  ", "residual_risk_consequence")):
                 value = e.get(key)
                 w(f"  {label}: {str(value)[:100] if value else 'NOT RECORDED - assign it'}\n")
+            state = (e.get("notification_status") or "pending").upper()
+            when = e.get("notified_at")
+            w(f"  notified       : {state}"
+              + (f" to {e['notified_to']}" if e.get("notified_to") else "")
+              + (f" at {when:%Y-%m-%d %H:%M}" if when else "")
+              + (f"  (attempt {e['notification_attempts']})"
+                 if e.get("notification_attempts") else "") + "\n")
+            if e.get("notification_detail") and state in ("FAILED", "QUEUED"):
+                for line in _wrap(str(e["notification_detail"]), 68):
+                    w(f"      {line}\n")
             if e["status"] == "open":
                 w(f"  ->  python main.py breaches --ack {e['event_id']} --by \"your name\"\n")
         w(f"\n{len(rows)} item(s).\n")
@@ -421,3 +467,53 @@ def _wrap(text, width):
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# =====================================================================================
+# Notification dispatch
+# =====================================================================================
+def pending_notification(conn):
+    """Breaches that still need a notification attempt.
+
+    A FAILED attempt is included again on the next run - a mail server that was down when
+    the breach was raised must not mean nobody is ever told. A SENT or QUEUED one is not,
+    because re-sending the same breach every time the command runs trains people to ignore
+    it.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT * FROM breach_event "
+            "WHERE status <> 'closed' "
+            "  AND notification_status IN ('pending', 'failed') "
+            "ORDER BY detected_at")
+        return cur.fetchall()
+
+
+def record_notification(conn, event_id, status, detail, recipients):
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE breach_event SET notification_status = %s, notification_detail = %s, "
+            "  notified_to = %s, notified_at = %s, "
+            "  notification_attempts = notification_attempts + 1 "
+            "WHERE event_id = %s",
+            (status, detail, ", ".join(recipients) if recipients else None,
+             dt.datetime.now(), event_id))
+    conn.commit()
+
+
+def dispatch(conn, dry_run=False, w=None):
+    """Attempt delivery for every breach awaiting one. Returns the outcomes."""
+    from stage6_tracking import notify as notifier
+
+    w = w or (lambda _s: None)
+    settings = notifier.notify_settings()
+    outcomes = []
+    for event in pending_notification(conn):
+        status, detail, to = notifier.notify(event, settings, dry_run=dry_run)
+        if not dry_run:
+            record_notification(conn, event["event_id"], status, detail, to)
+        outcomes.append({"event_id": event["event_id"],
+                         "indicator_id": event["indicator_id"],
+                         "status": status, "detail": detail, "recipients": to})
+        w("  %-17s %-8s %s\n" % (event["event_id"], status.upper(), detail[:90]))
+    return outcomes
