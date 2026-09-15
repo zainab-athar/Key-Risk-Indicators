@@ -1,0 +1,27 @@
+# Dark theme for the UC-33 demo application.
+#
+# The palette is the dark counterpart of the blue-and-white used by the PDF and Word
+# deliverables, so the demo and the documents read as one product: navy becomes a lighter
+# blue that survives a dark ground, and the band colours keep their green/amber/red meaning
+# at the contrast a projector needs.
+
+[theme]
+base = "dark"
+primaryColor = "#4c8dd9"
+backgroundColor = "#0d1117"
+secondaryBackgroundColor = "#161b22"
+textColor = "#e6edf3"
+font = "sans serif"
+
+[server]
+headless = true
+runOnSave = true
+
+[browser]
+gatherUsageStats = false
+
+[client]
+# A traceback in front of an audience is worse than a sentence saying what failed. Every
+# action in the app catches its own errors and renders them as an alert instead.
+showErrorDetails = false
+toolbarMode = "minimal"
